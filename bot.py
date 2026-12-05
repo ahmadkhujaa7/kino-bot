@@ -21,6 +21,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     BotCommand,
     CallbackQuery,
+    ChatJoinRequest,
     FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -41,6 +42,8 @@ SUBS_TEXT = (
     "Obuna bo'lgach <b>✅ Tekshirish</b> tugmasini bosing."
 )
 OK_STATUSES = {"creator", "administrator", "member"}
+MEMBER_CACHE_TTL = 300  # obuna bo'lganlik natijasi 5 daqiqa eslab qolinadi (Telegram'ga kamroq so'rov)
+_member_cache: dict[tuple[str, int], float] = {}
 
 
 def now() -> str:
@@ -70,18 +73,28 @@ async def get_unsubscribed(bot: Bot, user_id: int) -> list:
     if user_id in ADMIN_IDS or db.is_premium(user_id):
         return []
     missing = []
+    now_ts = asyncio.get_running_loop().time()
     for ch in db.get_active_channels():
+        key = (ch["chat_id"], user_id)
+        if _member_cache.get(key, 0) > now_ts:
+            continue
+        # Zayavkali kanal: so'rov yuborgan bo'lsa yetarli (qabul qilinishi shart emas)
+        if ch["join_request"] and db.has_join_request(user_id, ch["chat_id"]):
+            _member_cache[key] = now_ts + MEMBER_CACHE_TTL
+            continue
         try:
             member = await bot.get_chat_member(chat_ref(ch["chat_id"]), user_id)
         except Exception as e:  # bot kanalda admin bo'lmasa — foydalanuvchini to'smaymiz
             log.warning("Kanal %s ni tekshirib bo'lmadi: %s", ch["chat_id"], e)
             continue
         status = getattr(member.status, "value", member.status)
-        if status in OK_STATUSES:
-            continue
-        if status == "restricted" and getattr(member, "is_member", False):
+        if status in OK_STATUSES or (status == "restricted" and getattr(member, "is_member", False)):
+            _member_cache[key] = now_ts + MEMBER_CACHE_TTL
             continue
         missing.append(ch)
+    if len(_member_cache) > 50_000:  # xotira o'smasligi uchun eskilarini tozalash
+        for k in [k for k, v in _member_cache.items() if v <= now_ts]:
+            _member_cache.pop(k, None)
     return missing
 
 
@@ -123,8 +136,11 @@ async def send_movie(bot: Bot, chat_id: int, movie) -> None:
 async def handle_code(bot: Bot, chat_id: int, user_id: int, code: str) -> None:
     missing = await get_unsubscribed(bot, user_id)
     if missing:
+        db.set_last_code(user_id, code)  # zayavka yuborilgach kino avtomatik yuboriladi
         await bot.send_message(chat_id, SUBS_TEXT, reply_markup=subs_keyboard(missing, code))
         return
+    if code == db.get_last_code(user_id):
+        db.set_last_code(user_id, None)
     movie = db.get_movie_by_code(code)
     if not movie:
         await bot.send_message(chat_id, "❌ Bu kod bo'yicha kino topilmadi. Kodni tekshirib qayta yuboring.")
@@ -176,6 +192,32 @@ async def cb_check(cb: CallbackQuery, bot: Bot):
         await handle_code(bot, cb.message.chat.id, cb.from_user.id, code)
     else:
         await bot.send_message(cb.message.chat.id, welcome_text(cb.from_user.first_name))
+
+
+@router.chat_join_request()
+async def on_join_request(req: ChatJoinRequest, bot: Bot):
+    """Zayavka keldi: qayd qilamiz (qabul qilmaymiz). Hamma kanal bajarilgan bo'lsa — kinoni darhol yuboramiz."""
+    chat_id = str(req.chat.id)
+    if chat_id not in {c["chat_id"] for c in db.get_active_channels()}:
+        return
+    link = req.invite_link.invite_link if req.invite_link else None
+    db.add_join_request(req.from_user.id, chat_id, link)
+    user_chat = getattr(req, "user_chat_id", None) or req.from_user.id
+    try:
+        missing = await get_unsubscribed(bot, req.from_user.id)
+        if missing:
+            await bot.send_message(user_chat, "✅ So'rovingiz qabul qilindi!\n\nYana quyidagi kanallar qoldi 👇",
+                                   reply_markup=subs_keyboard(missing, db.get_last_code(req.from_user.id) or ""))
+            return
+        code = db.get_last_code(req.from_user.id)
+        if code:
+            db.set_last_code(req.from_user.id, None)
+            await bot.send_message(user_chat, "✅ So'rovingiz qabul qilindi! Mana kinongiz 👇")
+            await handle_code(bot, user_chat, req.from_user.id, code)
+        else:
+            await bot.send_message(user_chat, "✅ So'rovingiz qabul qilindi! Endi kino kodini yuboring 🎬")
+    except Exception as e:  # foydalanuvchi botni ishga tushirmagan bo'lishi mumkin — muhim emas
+        log.info("Zayavkadan keyin xabar yuborilmadi (%s): %s", req.from_user.id, e)
 
 
 @router.message(Command("stat"), F.from_user.id.in_(ADMIN_IDS))
@@ -506,7 +548,7 @@ async def main() -> None:
     log.info("Bot ishga tushdi: @%s", BOT_USERNAME)
     try:
         await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         reminder.cancel()
         worker.cancel()

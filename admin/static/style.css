@@ -75,8 +75,6 @@ main { flex: 1; min-width: 0; padding: 30px 34px 60px; }
 .grid { display: grid; gap: 20px; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g-main { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-.stretch { display: flex; flex-direction: column; }
-.stretch .chart { flex: 1; min-height: 200px; height: auto; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; display: flex; gap: 14px; align-items: center; }
@@ -91,7 +89,7 @@ main { flex: 1; min-width: 0; padding: 30px 34px 60px; }
 .c5 { background: #e0f2fe; color: #0284c7; }
 
 /* chart */
-.chart { display: flex; align-items: flex-end; gap: 6px; height: 200px; padding-top: 10px; }
+.chart { display: flex; align-items: flex-end; gap: 6px; height: 200px; }
 .chart .bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
 .chart .bar span.v { font-size: 11px; color: var(--muted); }
 .chart .bar div { width: 100%; max-width: 30px; border-radius: 8px 8px 4px 4px; background: linear-gradient(180deg, var(--accent-2), var(--accent)); min-height: 4px; opacity: .9; }

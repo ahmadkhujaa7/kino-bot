@@ -15,14 +15,23 @@
         <div class="avatar" style="width:40px;height:40px;{{ '' if c.is_active else 'filter:grayscale(1);opacity:.5' }}">{{ c.title[:1]|upper }}</div>
         <div class="grow">
           <div class="row" style="gap:8px"><b>{{ c.title }}</b>
-            <span class="badge {{ 'b-ok' if c.is_active else 'b-off' }}">{{ 'Faol' if c.is_active else "O'chiq" }}</span></div>
+            <span class="badge {{ 'b-ok' if c.is_active else 'b-off' }}">{{ 'Faol' if c.is_active else "O'chiq" }}</span>
+            {% if c.join_request %}<span class="badge b-run">Zayavka</span>{% endif %}</div>
           <small><a href="{{ c.invite_link }}" target="_blank" rel="noopener">{{ c.invite_link }}</a> · <code>{{ c.chat_id }}</code></small>
+          {% if c.join_request %}
+          <div class="row" style="gap:14px;margin-top:6px;font-size:13px">
+            <span>📨 <b>{{ c.req_total|num }}</b> zayavka</span>
+            <span class="muted">bugun +{{ c.req_today|num }}</span>
+            <a href="{{ url_for('channel_stats', cid=c.id) }}">{{ icon('trend') }} Statistika va havolalar →</a>
+          </div>
+          {% endif %}
           <details style="margin-top:8px">
             <summary class="muted" style="font-size:13px">{{ icon('edit') }} Tahrirlash</summary>
             <form method="post" action="{{ url_for('channel_edit', cid=c.id) }}" style="margin-top:10px;display:grid;gap:8px">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="text" name="title" value="{{ c.title }}" placeholder="Tugmadagi nom">
-              <input type="text" name="invite_link" value="{{ c.invite_link }}" placeholder="Havola">
+              {% if c.join_request %}<input type="hidden" name="invite_link" value="{{ c.invite_link }}">
+              {% else %}<input type="text" name="invite_link" value="{{ c.invite_link }}" placeholder="Havola">{% endif %}
               <div><button class="btn sm">Saqlash</button></div>
             </form>
           </details>
@@ -48,8 +57,16 @@
   <div class="card">
     <h2 style="margin-bottom:16px">{{ icon('plus') }} Kanal qo'shish</h2>
     <div class="note">{{ icon('shield') }}<span>Avval botni kanalga <b>admin</b> qilib qo'shing — aks holda bot obunani tekshira olmaydi.</span></div>
-    <form method="post" action="{{ url_for('channel_add') }}">
+    <form method="post" action="{{ url_for('channel_add') }}" id="ch-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" id="kind" value="request">
+      <div class="tabs" data-kind-tabs style="display:flex">
+        <button type="button" data-kind="request" class="on" style="flex:1;justify-content:center">📨 Zayavka</button>
+        <button type="button" data-kind="subscribe" style="flex:1;justify-content:center">✅ Oddiy obuna</button>
+      </div>
+      <p class="hint" data-kind-hint="request" style="margin:-6px 0 14px">Foydalanuvchi kanalga <b>qo'shilish so'rovi</b> yuborsa yetarli — qabul qilish shart emas.
+        Bot o'zi zayavkali havola yaratadi va har bir havola bo'yicha statistika yuritadi. Botga «Foydalanuvchilarni taklif qilish» huquqi kerak.</p>
+      <p class="hint" data-kind-hint="subscribe" hidden style="margin:-6px 0 14px">Foydalanuvchi kanalga haqiqatan obuna bo'lishi kerak.</p>
       <div class="field">
         <label for="chat_id">Kanal @username yoki ID</label>
         <input type="text" id="chat_id" name="chat_id" placeholder="@kanal_nomi yoki -1001234567890" required>
@@ -58,13 +75,23 @@
         <label for="title">Tugmadagi nom {% if has_token %}<span class="muted" style="font-weight:400">(ixtiyoriy)</span>{% endif %}</label>
         <input type="text" id="title" name="title" placeholder="Avtomatik olinadi">
       </div>
-      <div class="field">
+      <div class="field" data-kind-only="subscribe" hidden>
         <label for="invite_link">Havola <span class="muted" style="font-weight:400">(yopiq kanal uchun)</span></label>
         <input type="text" id="invite_link" name="invite_link" placeholder="https://t.me/+AbCdEf...">
-        <div class="hint">Ochiq kanal uchun bo'sh qoldiring. Zayavkali havola ham ishlaydi.</div>
+        <div class="hint">Ochiq kanal uchun bo'sh qoldiring.</div>
       </div>
       <button class="btn block">{{ icon('plus') }} Qo'shish</button>
     </form>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", () => {
+  document.getElementById("kind").value = b.dataset.kind;
+  document.querySelectorAll("[data-kind]").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("[data-kind-hint]").forEach(x => x.hidden = x.dataset.kindHint !== b.dataset.kind);
+  document.querySelectorAll("[data-kind-only]").forEach(x => x.hidden = x.dataset.kindOnly !== b.dataset.kind);
+}));
+</script>
 {% endblock %}

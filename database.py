@@ -65,6 +65,30 @@ CREATE TABLE IF NOT EXISTS admins (
     password_hash TEXT NOT NULL
 );
 
+-- Zayavkali kanallar uchun bot yaratgan taklif havolalari (har biri alohida statistikaga ega)
+CREATE TABLE IF NOT EXISTS channel_links (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id  INTEGER NOT NULL,
+    invite_link TEXT UNIQUE NOT NULL,
+    name        TEXT,
+    is_current  INTEGER NOT NULL DEFAULT 1,   -- botda hozir shu havola beriladi
+    revoked     INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    revoked_at  TIMESTAMP
+);
+
+-- Kanalga qo'shilish so'rovlari (zayavka). So'rov yuborgan = obuna bo'lgan hisoblanadi
+CREATE TABLE IF NOT EXISTS join_requests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    chat_id     TEXT NOT NULL,
+    link_id     INTEGER,                      -- bot havolasi orqali bo'lsa; boshqa havola bo'lsa NULL
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, chat_id)
+);
+CREATE INDEX IF NOT EXISTS idx_jr_link ON join_requests (link_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_jr_chat ON join_requests (chat_id, created_at);
+
 -- Premium tariflari (narx Telegram Stars'da)
 CREATE TABLE IF NOT EXISTS tariffs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,9 +180,10 @@ def init_db() -> None:
         db.executescript(SCHEMA)
         # Yangi ustunlar (eski bazalarga qo'shiladi — faqat qo'shish, hech narsa o'chirilmaydi)
         migrations = {
-            "users": [("is_blocked", "INTEGER NOT NULL DEFAULT 0"), ("premium_until", "TIMESTAMP"),
+            "users": [("is_blocked", "INTEGER NOT NULL DEFAULT 0"), ("premium_until", "TIMESTAMP"), ("last_code", "TEXT"),
                       ("premium_reminded", "INTEGER NOT NULL DEFAULT 0"), ("terms_accepted", "INTEGER NOT NULL DEFAULT 0")],
             "broadcasts": [("skip_premium", "INTEGER NOT NULL DEFAULT 0")],
+            "channels": [("join_request", "INTEGER NOT NULL DEFAULT 0")],
         }
         for table, cols in migrations.items():
             have = _columns(db, table)
@@ -381,3 +406,32 @@ def users_to_remind() -> list[sqlite3.Row]:
         ).fetchall()
         db.executemany("UPDATE users SET premium_reminded=1 WHERE id=?", [(r["id"],) for r in rows])
     return rows
+
+
+# ---------- Zayavkali kanallar ----------
+
+def has_join_request(user_id: int, chat_id: str) -> bool:
+    with get_db() as db:
+        return db.execute("SELECT 1 FROM join_requests WHERE user_id=? AND chat_id=?",
+                          (user_id, str(chat_id))).fetchone() is not None
+
+
+def add_join_request(user_id: int, chat_id: str, invite_link: str | None) -> bool:
+    """So'rovni yozadi. Yangi bo'lsa True (shu foydalanuvchi shu kanalga avval so'rov yuborgan bo'lsa — False)."""
+    with get_db() as db:
+        link = db.execute("SELECT id FROM channel_links WHERE invite_link=?", (invite_link,)).fetchone() \
+            if invite_link else None
+        cur = db.execute("INSERT OR IGNORE INTO join_requests (user_id, chat_id, link_id) VALUES (?,?,?)",
+                         (user_id, str(chat_id), link["id"] if link else None))
+        return cur.rowcount > 0
+
+
+def set_last_code(user_id: int, code: str | None) -> None:
+    with get_db() as db:
+        db.execute("UPDATE users SET last_code=? WHERE id=?", (code, user_id))
+
+
+def get_last_code(user_id: int) -> str | None:
+    with get_db() as db:
+        row = db.execute("SELECT last_code FROM users WHERE id=?", (user_id,)).fetchone()
+    return row[0] if row else None

@@ -537,8 +537,20 @@ def media(name):
 @login_required
 def channels():
     with db.get_db() as conn:
-        rows = conn.execute("SELECT * FROM channels ORDER BY id").fetchall()
+        rows = conn.execute(
+            "SELECT c.*, "
+            "(SELECT COUNT(*) FROM join_requests j WHERE j.chat_id=c.chat_id) AS req_total, "
+            "(SELECT COUNT(*) FROM join_requests j WHERE j.chat_id=c.chat_id AND date(j.created_at)=date('now')) AS req_today "
+            "FROM channels c ORDER BY c.id").fetchall()
     return render_template("channels.html", channels=rows, has_token=bool(BOT_TOKEN))
+
+
+def create_join_link(chat_id: str, name: str):
+    """Bot nomidan zayavkali taklif havolasi yaratadi. (havola, xato) qaytaradi."""
+    r = tg("createChatInviteLink", chat_id=chat_id, name=name[:32], creates_join_request="true")
+    if not r.get("ok"):
+        return None, f"Havola yaratib bo'lmadi: {r.get('description')}. Botga «Foydalanuvchilarni taklif qilish» huquqini bering."
+    return r["result"]["invite_link"], None
 
 
 @app.route("/channels/add", methods=["POST"])
@@ -547,11 +559,15 @@ def channel_add():
     chat_id = request.form.get("chat_id", "").strip()
     invite_link = request.form.get("invite_link", "").strip()
     title = request.form.get("title", "").strip()
+    is_request = request.form.get("kind") == "request"
 
     if chat_id.startswith(("https://t.me/", "t.me/")) and "+" not in chat_id and "joinchat" not in chat_id:
         chat_id = "@" + chat_id.split("t.me/", 1)[1].strip("/")
     if not chat_id:
         flash("Kanal ID yoki @username kiriting", "error")
+        return redirect(url_for("channels"))
+    if is_request and not BOT_TOKEN:
+        flash("Zayavkali kanal uchun .env da BOT_TOKEN bo'lishi kerak", "error")
         return redirect(url_for("channels"))
 
     if BOT_TOKEN:
@@ -560,13 +576,22 @@ def channel_add():
             flash(f"Kanal topilmadi: {chat.get('description')}. Botni kanalga admin qilib qo'shing.", "error")
             return redirect(url_for("channels"))
         info = chat["result"]
-        member = tg("getChatMember", chat_id=info["id"], user_id=bot_info().get("id", 0))
-        if member.get("result", {}).get("status") != "administrator":
+        member = tg("getChatMember", chat_id=info["id"], user_id=bot_info().get("id", 0)).get("result", {})
+        if member.get("status") != "administrator":
             flash("Bot bu kanalda admin emas. Avval botni kanalga admin qiling.", "error")
+            return redirect(url_for("channels"))
+        if is_request and not member.get("can_invite_users"):
+            flash("Botda «Foydalanuvchilarni taklif qilish» (Invite users via link) huquqi yo'q. "
+                  "Kanal sozlamalarida botga shu huquqni bering.", "error")
             return redirect(url_for("channels"))
         chat_id = str(info["id"])
         title = title or info.get("title", chat_id)
-        if not invite_link:
+        if is_request:
+            invite_link, err = create_join_link(chat_id, "Kino bot")
+            if err:
+                flash(err, "error")
+                return redirect(url_for("channels"))
+        elif not invite_link:
             invite_link = f"https://t.me/{info['username']}" if info.get("username") else info.get("invite_link", "")
     elif chat_id.startswith("@"):
         invite_link = invite_link or f"https://t.me/{chat_id[1:]}"
@@ -580,11 +605,96 @@ def channel_add():
         if conn.execute("SELECT 1 FROM channels WHERE chat_id=?", (chat_id,)).fetchone():
             flash("Bu kanal allaqachon qo'shilgan", "error")
         else:
-            conn.execute("INSERT INTO channels (chat_id, title, invite_link) VALUES (?,?,?)",
-                         (chat_id, title, invite_link))
-            flash(f"«{title}» kanali qo'shildi", "success")
+            cid = conn.execute("INSERT INTO channels (chat_id, title, invite_link, join_request) VALUES (?,?,?,?)",
+                               (chat_id, title, invite_link, int(is_request))).lastrowid
+            if is_request:
+                conn.execute("INSERT INTO channel_links (channel_id, invite_link, name) VALUES (?,?,?)",
+                             (cid, invite_link, "Asosiy"))
+            flash(f"«{title}» kanali qo'shildi" + (" — bot zayavkali havola yaratdi" if is_request else ""), "success")
     return redirect(url_for("channels"))
 
+
+@app.route("/channels/<int:cid>")
+@login_required
+def channel_stats(cid):
+    with db.get_db() as conn:
+        ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+        if not ch:
+            abort(404)
+        links = conn.execute(
+            "SELECT l.*, COUNT(j.id) AS total, "
+            "COALESCE(SUM(date(j.created_at)=date('now')),0) AS today, "
+            "COALESCE(SUM(j.created_at >= datetime('now','-7 days')),0) AS week "
+            "FROM channel_links l LEFT JOIN join_requests j ON j.link_id=l.id "
+            "WHERE l.channel_id=? GROUP BY l.id ORDER BY l.is_current DESC, l.id DESC", (cid,)).fetchall()
+        one = lambda q: conn.execute(q, (ch["chat_id"],)).fetchone()[0]
+        totals = {
+            "all": one("SELECT COUNT(*) FROM join_requests WHERE chat_id=?"),
+            "bot": one("SELECT COUNT(*) FROM join_requests WHERE chat_id=? AND link_id IS NOT NULL"),
+            "today": one("SELECT COUNT(*) FROM join_requests WHERE chat_id=? AND date(created_at)=date('now')"),
+            "week": one("SELECT COUNT(*) FROM join_requests WHERE chat_id=? AND created_at >= datetime('now','-7 days')"),
+        }
+        rows = conn.execute("SELECT date(created_at) d, COUNT(*) c FROM join_requests WHERE chat_id=? "
+                            "AND created_at >= date('now','-13 days') GROUP BY d", (ch["chat_id"],)).fetchall()
+    counts = {r["d"]: r["c"] for r in rows}
+    today = datetime.now(timezone.utc).date()
+    chart = [{"label": (today - timedelta(days=i)).strftime("%d.%m"),
+              "value": counts.get((today - timedelta(days=i)).isoformat(), 0)} for i in range(13, -1, -1)]
+    return render_template("channel_stats.html", ch=ch, links=links, totals=totals, chart=chart,
+                           peak=max([c["value"] for c in chart] + [1]))
+
+
+@app.route("/channels/<int:cid>/links", methods=["POST"])
+@login_required
+def channel_link_new(cid):
+    with db.get_db() as conn:
+        ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+    if not ch or not ch["join_request"]:
+        abort(404)
+    name = request.form.get("name", "").strip() or f"Havola {datetime.now():%d.%m %H:%M}"
+    link, err = create_join_link(ch["chat_id"], name)
+    if err:
+        flash(err, "error")
+        return redirect(url_for("channel_stats", cid=cid))
+    make_current = bool(request.form.get("current"))
+    with db.get_db() as conn:
+        if make_current:
+            conn.execute("UPDATE channel_links SET is_current=0 WHERE channel_id=?", (cid,))
+            conn.execute("UPDATE channels SET invite_link=? WHERE id=?", (link, cid))
+        conn.execute("INSERT INTO channel_links (channel_id, invite_link, name, is_current) VALUES (?,?,?,?)",
+                     (cid, link, name, int(make_current)))
+    flash(f"«{name}» havolasi yaratildi" + (" va botda ishlatilmoqda" if make_current else ""), "success")
+    return redirect(url_for("channel_stats", cid=cid))
+
+
+@app.route("/channels/<int:cid>/links/<int:lid>/<action>", methods=["POST"])
+@login_required
+def channel_link_action(cid, lid, action):
+    with db.get_db() as conn:
+        link = conn.execute("SELECT * FROM channel_links WHERE id=? AND channel_id=?", (lid, cid)).fetchone()
+        ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+        if not link or not ch:
+            abort(404)
+        if action == "current":
+            if link["revoked"]:
+                flash("Bekor qilingan havolani ishlatib bo'lmaydi", "error")
+            else:
+                conn.execute("UPDATE channel_links SET is_current=(id=?) WHERE channel_id=?", (lid, cid))
+                conn.execute("UPDATE channels SET invite_link=? WHERE id=?", (link["invite_link"], cid))
+                flash(f"Endi botda «{link['name']}» havolasi beriladi", "success")
+        elif action == "revoke":
+            if link["is_current"]:
+                flash("Botda ishlatilayotgan havolani bekor qilib bo'lmaydi — avval boshqasini joriy qiling", "error")
+            else:
+                r = tg("revokeChatInviteLink", chat_id=ch["chat_id"], invite_link=link["invite_link"])
+                if r.get("ok") or "INVITE_HASH_EXPIRED" in str(r.get("description", "")):
+                    conn.execute("UPDATE channel_links SET revoked=1, revoked_at=CURRENT_TIMESTAMP WHERE id=?", (lid,))
+                    flash("Havola bekor qilindi (statistikasi saqlanib qoladi)", "success")
+                else:
+                    flash(f"Bekor qilib bo'lmadi: {r.get('description')}", "error")
+        else:
+            abort(404)
+    return redirect(url_for("channel_stats", cid=cid))
 
 @app.route("/channels/<int:cid>/toggle", methods=["POST"])
 @login_required
@@ -599,6 +709,10 @@ def channel_toggle(cid):
 def channel_edit(cid):
     title = request.form.get("title", "").strip()
     link = request.form.get("invite_link", "").strip()
+    with db.get_db() as conn:
+        ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+    if ch and ch["join_request"]:
+        link = ch["invite_link"]  # zayavkali kanal havolasi statistika sahifasida boshqariladi
     if title and link:
         with db.get_db() as conn:
             conn.execute("UPDATE channels SET title=?, invite_link=? WHERE id=?", (title, link, cid))
@@ -613,6 +727,7 @@ def channel_edit(cid):
 def channel_delete(cid):
     with db.get_db() as conn:
         conn.execute("DELETE FROM channels WHERE id=?", (cid,))
+        conn.execute("DELETE FROM channel_links WHERE channel_id=?", (cid,))
     flash("Kanal o'chirildi", "success")
     return redirect(url_for("channels"))
 

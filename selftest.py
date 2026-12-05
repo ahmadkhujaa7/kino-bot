@@ -55,6 +55,15 @@ def t_premium():
     database.get_tariffs(active_only=False)
 
 
+def t_join_requests():
+    import database
+    uid, chat = 999_000_000_002, "-100999000000"
+    database.add_join_request(uid, chat, None)
+    assert database.has_join_request(uid, chat)
+    with database.get_db() as conn:
+        conn.execute("DELETE FROM join_requests WHERE user_id=?", (uid,))
+
+
 def t_bot_import():
     import bot  # noqa: F401  (aiogram o'rnatilgan va kod import bo'ladi)
 
@@ -79,6 +88,7 @@ if __name__ == "__main__":
     check("Sintaksis", t_compile)
     check("Baza va migratsiyalar", t_db)
     check("Premium", t_premium)
+    check("Zayavkalar", t_join_requests)
     check("Bot kodi", t_bot_import)
     check("Admin panel sahifalari", t_panel)
     print("OK")

@@ -19,13 +19,13 @@
 </div>
 
 <div class="grid g-main">
-  <div class="card stretch">
+  <div class="card">
     <div class="card-head"><h2>{{ icon('trend') }} Yangi foydalanuvchilar — 14 kun</h2></div>
     <div class="chart">
       {% for c in chart %}
       <div class="bar" title="{{ c.label }}: {{ c.value }}">
         <span class="v">{{ c.value if c.value else '' }}</span>
-        <div style="height:{{ (c.value / peak * 100)|round(1) }}%"></div>
+        <div style="height:{{ ((c.value / peak) * 140)|round|int }}px"></div>
         <small>{{ c.label[:2] }}</small>
       </div>
       {% endfor %}

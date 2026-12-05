@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ ch.title }} — statistika{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>{{ ch.title }}</h1><p>Zayavkali kanal · <code>{{ ch.chat_id }}</code></p></div>
+  <a class="btn ghost" href="{{ url_for('channels') }}">← Kanallar</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="ic c1">{{ icon('users') }}</div><div><div class="n">{{ totals.all|num }}</div><div class="l">Jami zayavka</div></div></div>
+  <div class="stat"><div class="ic c2">{{ icon('link') }}</div><div><div class="n">{{ totals.bot|num }}</div><div class="l">Bot havolalari orqali</div></div></div>
+  <div class="stat"><div class="ic c4">{{ icon('trend') }}</div><div><div class="n">+{{ totals.today|num }}</div><div class="l">Bugun</div></div></div>
+  <div class="stat"><div class="ic c5">{{ icon('clock') }}</div><div><div class="n">{{ totals.week|num }}</div><div class="l">Oxirgi 7 kun</div></div></div>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('trend') }} Zayavkalar — 14 kun</h2></div>
+      <div class="chart">
+        {% for c in chart %}
+        <div class="bar" title="{{ c.label }}: {{ c.value }}">
+          <span class="v">{{ c.value if c.value else '' }}</span>
+          <div style="height:{{ ((c.value / peak) * 140)|round|int }}px"></div>
+          <small>{{ c.label[:2] }}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('link') }} Havolalar</h2><span class="muted">{{ links|length }} ta</span></div>
+      {% if links %}
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Havola</th><th>Jami</th><th>Bugun</th><th class="hide-m">7 kun</th><th></th></tr></thead>
+        <tbody>
+        {% for l in links %}
+        <tr>
+          <td class="title-cell">
+            <b>{{ l.name or 'Havola' }}
+              {% if l.is_current %}<span class="badge b-ok" style="margin-left:4px">Botda ishlatilmoqda</span>
+              {% elif l.revoked %}<span class="badge b-off" style="margin-left:4px">Bekor qilingan</span>{% endif %}</b>
+            <small><span style="word-break:break-all">{{ l.invite_link }}</span> · {{ l.created_at|dt('%d.%m.%Y') }}</small>
+          </td>
+          <td><b>{{ l.total|num }}</b></td>
+          <td>+{{ l.today|num }}</td>
+          <td class="hide-m">{{ l.week|num }}</td>
+          <td class="actions">
+            <button type="button" class="btn-icon" title="Nusxalash" data-copy="{{ l.invite_link }}">{{ icon('copy') }}</button>
+            {% if not l.is_current and not l.revoked %}
+            <form method="post" action="{{ url_for('channel_link_action', cid=ch.id, lid=l.id, action='current') }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn sm soft" title="Botda shu havolani berish">Joriy qilish</button>
+            </form>
+            <form method="post" action="{{ url_for('channel_link_action', cid=ch.id, lid=l.id, action='revoke') }}" class="inline"
+                  data-confirm="Havola bekor qilinsinmi? U orqali endi hech kim qo'shila olmaydi (statistika saqlanadi).">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn-icon red" title="Bekor qilish">{{ icon('x') }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty">Havola yo'q</div>{% endif %}
+      {% if totals.all > totals.bot %}
+      <p class="hint" style="margin-top:12px">Yana {{ (totals.all - totals.bot)|num }} ta zayavka boshqa havolalar orqali kelgan (kanal egasining o'z havolalari) — ular ham botda obuna hisoblanadi.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:14px">{{ icon('plus') }} Yangi havola</h2>
+    <p class="hint" style="margin-top:0">Har bir homiy yoki reklama davri uchun alohida havola yarating — kim qancha zayavka olib kelgani alohida hisoblanadi.</p>
+    <form method="post" action="{{ url_for('channel_link_new', cid=ch.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="ln">Nomi</label><input type="text" id="ln" name="name" maxlength="32" placeholder="Masalan: Dekabr reklamasi"></div>
+      <label class="switch" style="margin-bottom:16px">
+        <input type="checkbox" name="current" value="1" checked><span class="tg"></span><span>Botda shu havolani berish</span>
+      </label>
+      <button class="btn block">{{ icon('link') }} Havola yaratish</button>
+    </form>
+    <div class="note" style="margin:18px 0 0">{{ icon('shield') }}<span>Zayavkalar <b>qabul qilinmaydi</b> — so'rov yuborgan foydalanuvchi botda obuna bo'lgan hisoblanadi. Kanal egasi ularni o'zi qabul qilishi mumkin.</span></div>
+  </div>
+</div>
+{% endblock %}

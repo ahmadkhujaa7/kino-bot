@@ -1,5 +1,12 @@
 # O'zgarishlar tarixi
 
+## 2.3.0
+- 📨 **Zayavkali kanallar**: kanal qo'shishda «Zayavka» tanlansa, bot o'zi zayavkali havola yaratadi
+- Qo'shilish so'rovi yuborgan foydalanuvchi obuna bo'lgan hisoblanadi (so'rovni qabul qilish shart emas)
+- So'rov yuborilishi bilan bot so'ralgan kinoni avtomatik yuboradi
+- Har bir havola bo'yicha statistika: jami, bugun, 7 kun, 14 kunlik grafik; yangi havola yaratish, joriy qilish, bekor qilish
+- Obuna tekshiruvi natijasi 5 daqiqa eslab qolinadi (bot tezroq, Telegram limitlariga tushmaydi)
+
 ## 2.2.0
 - 💎 **Premium (Telegram Stars)**: tariflar, /premium menyusi, Stars orqali to'lov, muddatni uzaytirish
 - Premium foydalanuvchilar majburiy obunasiz kino oladi va reklama xabarlari ularga yuborilmaydi

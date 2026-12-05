@@ -115,8 +115,20 @@ Yuborish tartibi:
 Bot xabarni ~20 ta/soniya tezlikda yuboradi. Botni bloklaganlar avtomatik belgilanadi va keyingi reklamalarda o'tkazib yuboriladi. Bot qayta ishga tushsa, yuborish to'xtagan joyidan davom etadi.
 
 ### Majburiy obuna
-1. Botni kanalga **admin** qiling.
-2. Panel → **Majburiy obuna** → `@kanal` yoki `-100...` ni kiriting. Nom va havola avtomatik olinadi.
+Panel → **Majburiy obuna** → kanal turini tanlaysiz:
+
+- **📨 Zayavka**: foydalanuvchi kanalga *qo'shilish so'rovi* yuborsa yetarli. Bot so'rovni qabul qilmaydi, kanal egasi xohlasa o'zi qabul qiladi.
+  - Bot kanal uchun o'zi zayavkali havola yaratadi va foydalanuvchiga shu havolani beradi.
+  - So'rov yuborilishi bilan bot so'ralgan kinoni avtomatik jo'natadi.
+  - Botga kanalda **admin** huquqi va **«Foydalanuvchilarni taklif qilish» (Invite users via link)** ruxsati kerak.
+- **✅ Oddiy obuna**: foydalanuvchi kanalga haqiqatan a'zo bo'lishi kerak. Bot kanalda admin bo'lishi shart.
+
+Zayavkali kanal uchun **«Statistika va havolalar»** sahifasi bor. U yerda:
+
+- jami, bugungi va 7 kunlik zayavkalar hamda 14 kunlik grafik ko'rinadi;
+- har bir homiy yoki reklama davri uchun **alohida havola** yaratiladi. Kim qancha zayavka olib kelgani alohida hisoblanadi;
+- havolani «joriy» qilish mumkin, shunda bot aynan shu havolani beradi;
+- havolani bekor qilish mumkin, uning statistikasi saqlanib qoladi.
 
 ### Premium (Telegram Stars)
 1. Panel → **Premium** → **Yangi tarif** (masalan: «1 oy», 30 kun, 100 ⭐).
