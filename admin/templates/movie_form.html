@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Kinoni tahrirlash' if is_edit else "Kino qo'shish" }}{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div>
+    <h1>{{ 'Kinoni tahrirlash' if is_edit else "Kino qo'shish" }}</h1>
+    <p>Kino kanalingizdagi postdan olinadi — faqat linkni qo'ying</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('movies') }}">← Kinolar</a>
+</div>
+
+<div class="grid g-main">
+  <form method="post" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="field">
+      <label for="code">Kino kodi</label>
+      <div class="input-group">
+        <input type="text" id="code" name="code" class="code-input" value="{{ movie.code or '' }}" required
+               inputmode="numeric" pattern="\d{5}" maxlength="5" title="5 xonali raqam">
+        <button type="button" class="btn soft" data-newcode="#code" title="Yangi tasodifiy kod">{{ icon('dice') }} Yangi kod</button>
+      </div>
+      <div class="hint">5 xonali tasodifiy kod avtomatik beriladi. Foydalanuvchi botga shu kodni yozadi.</div>
+    </div>
+
+    <div class="field">
+      <label for="post_link">Kanaldagi post linki</label>
+      <input type="url" id="post_link" name="post_link" value="{{ movie.post_link or '' }}" required
+             placeholder="https://t.me/c/1234567890/25">
+      <div class="hint">Bot admin bo'lgan kanaldagi video posti. Saqlashda bot postni tekshiradi.</div>
+    </div>
+
+    <div class="field">
+      <label for="title">Kino nomi</label>
+      <input type="text" id="title" name="title" value="{{ movie.title or '' }}" required placeholder="Masalan: O'tkan kunlar (1969)">
+    </div>
+
+    <div class="field">
+      <label for="description">Tavsif <span class="muted" style="font-weight:400">(ixtiyoriy)</span></label>
+      <textarea id="description" name="description" placeholder="🎭 Janr: drama&#10;📅 Yil: 2024&#10;🌐 Til: o'zbek&#10;💿 Sifat: 1080p">{{ movie.description or '' }}</textarea>
+      <div class="hint">Bot kinoni shu nom, tavsif va kod bilan yuboradi.</div>
+    </div>
+
+    <div class="row" style="margin-top:8px">
+      <button class="btn">{{ icon('check') }} {{ 'Saqlash' if is_edit else "Qo'shish" }}</button>
+      {% if not is_edit %}<button class="btn ghost" name="again" value="1">Qo'shish va yana qo'shish</button>{% endif %}
+    </div>
+  </form>
+
+  <div>
+    <div class="card">
+      <h2 style="margin-bottom:16px">{{ icon('link') }} Linkni qanday olaman?</h2>
+      <ol class="steps">
+        <li><span>Maxfiy (yoki ochiq) kanal oching va <b>botni admin</b> qiling.</span></li>
+        <li><span>Kinoni shu kanalga video qilib yuklang.</span></li>
+        <li><span>Postni bosib turing (kompyuterda o'ng tugma) → <b>«Havolani nusxalash»</b>.</span></li>
+        <li><span>Linkni shu yerga qo'ying — tayyor!</span></li>
+      </ol>
+      <div class="note" style="margin:6px 0 0">{{ icon('shield') }}<span>Video kanalda qoladi, bot uni foydalanuvchiga nusxa qilib yuboradi. Hajm cheklovi yo'q.</span></div>
+    </div>
+    {% if is_edit %}
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('eye') }} Ma'lumot</h2>
+      <ul class="list">
+        <li><div class="grow">Ko'rishlar</div><b>{{ movie.views|num }}</b></li>
+        <li><div class="grow">Qo'shilgan</div><span>{{ movie.created_at|dt }}</span></li>
+        {% if bot_username %}
+        <li><div class="grow">Havola<small>https://t.me/{{ bot_username }}?start={{ movie.code }}</small></div>
+          <button type="button" class="btn-icon" data-copy="https://t.me/{{ bot_username }}?start={{ movie.code }}">{{ icon('copy') }}</button></li>
+        {% endif %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

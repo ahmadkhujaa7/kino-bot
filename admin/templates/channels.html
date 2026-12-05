@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Majburiy obuna{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Majburiy obuna</h1><p>Foydalanuvchi kino olishidan oldin shu kanallarga obuna bo'lishi kerak</p></div>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('bell') }} Kanallar</h2><span class="muted">{{ channels|length }} ta</span></div>
+    {% if channels %}
+    <ul class="list">
+      {% for c in channels %}
+      <li style="align-items:flex-start">
+        <div class="avatar" style="width:40px;height:40px;{{ '' if c.is_active else 'filter:grayscale(1);opacity:.5' }}">{{ c.title[:1]|upper }}</div>
+        <div class="grow">
+          <div class="row" style="gap:8px"><b>{{ c.title }}</b>
+            <span class="badge {{ 'b-ok' if c.is_active else 'b-off' }}">{{ 'Faol' if c.is_active else "O'chiq" }}</span></div>
+          <small><a href="{{ c.invite_link }}" target="_blank" rel="noopener">{{ c.invite_link }}</a> · <code>{{ c.chat_id }}</code></small>
+          <details style="margin-top:8px">
+            <summary class="muted" style="font-size:13px">{{ icon('edit') }} Tahrirlash</summary>
+            <form method="post" action="{{ url_for('channel_edit', cid=c.id) }}" style="margin-top:10px;display:grid;gap:8px">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="title" value="{{ c.title }}" placeholder="Tugmadagi nom">
+              <input type="text" name="invite_link" value="{{ c.invite_link }}" placeholder="Havola">
+              <div><button class="btn sm">Saqlash</button></div>
+            </form>
+          </details>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:nowrap">
+          <form method="post" action="{{ url_for('channel_toggle', cid=c.id) }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm {{ 'ghost' if c.is_active else 'success' }}">{{ "O'chirish" if c.is_active else 'Yoqish' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('channel_delete', cid=c.id) }}" class="inline" data-confirm="«{{ c.title }}» ro'yxatdan o'chirilsinmi?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty"><div class="big">📢</div>Majburiy kanal yo'q — bot hammaga kinoni obunasiz beradi</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:16px">{{ icon('plus') }} Kanal qo'shish</h2>
+    <div class="note">{{ icon('shield') }}<span>Avval botni kanalga <b>admin</b> qilib qo'shing — aks holda bot obunani tekshira olmaydi.</span></div>
+    <form method="post" action="{{ url_for('channel_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="chat_id">Kanal @username yoki ID</label>
+        <input type="text" id="chat_id" name="chat_id" placeholder="@kanal_nomi yoki -1001234567890" required>
+      </div>
+      <div class="field">
+        <label for="title">Tugmadagi nom {% if has_token %}<span class="muted" style="font-weight:400">(ixtiyoriy)</span>{% endif %}</label>
+        <input type="text" id="title" name="title" placeholder="Avtomatik olinadi">
+      </div>
+      <div class="field">
+        <label for="invite_link">Havola <span class="muted" style="font-weight:400">(yopiq kanal uchun)</span></label>
+        <input type="text" id="invite_link" name="invite_link" placeholder="https://t.me/+AbCdEf...">
+        <div class="hint">Ochiq kanal uchun bo'sh qoldiring. Zayavkali havola ham ishlaydi.</div>
+      </div>
+      <button class="btn block">{{ icon('plus') }} Qo'shish</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

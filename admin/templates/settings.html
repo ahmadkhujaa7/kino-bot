@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Sozlamalar{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Sozlamalar</h1><p>Bot xabarlari, xavfsizlik va panel adminlari</p></div></div>
+
+<form method="post" class="card">
+  <h2 style="margin-bottom:16px">{{ icon('sliders') }} Bot sozlamalari</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="bot">
+  <div class="field">
+    <label for="welcome">/start xabari</label>
+    <textarea id="welcome" name="welcome_text" rows="5">{{ welcome }}</textarea>
+    <div class="hint"><code>{name}</code> — foydalanuvchi ismi. HTML: &lt;b&gt;qalin&lt;/b&gt;, &lt;i&gt;kursiv&lt;/i&gt;, &lt;a href="..."&gt;havola&lt;/a&gt;</div>
+  </div>
+  <label class="switch" style="margin-bottom:18px">
+    <input type="checkbox" name="protect_content" value="1" {{ 'checked' if protect }}><span class="tg"></span>
+    <span>Kinolarni himoyalash <span class="muted" style="font-weight:400">— foydalanuvchi forward qila olmaydi va saqlay olmaydi</span></span>
+  </label>
+  <div><button class="btn">{{ icon('check') }} Saqlash</button></div>
+</form>
+
+<div class="grid g2">
+  <form method="post" class="card">
+    <h2 style="margin-bottom:16px">{{ icon('key') }} Parolni o'zgartirish</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="password">
+    <div class="field"><label for="old">Joriy parol</label><input type="password" id="old" name="old" required autocomplete="current-password"></div>
+    <div class="field"><label for="new">Yangi parol</label><input type="password" id="new" name="new" required minlength="6" autocomplete="new-password"></div>
+    <div class="field"><label for="new2">Yangi parolni takrorlang</label><input type="password" id="new2" name="new2" required minlength="6" autocomplete="new-password"></div>
+    <button class="btn">Parolni yangilash</button>
+  </form>
+
+  <div class="card">
+    <h2 style="margin-bottom:12px">{{ icon('users') }} Panel adminlari</h2>
+    <ul class="list" style="margin-bottom:16px">
+      {% for a in admins %}
+      <li>
+        <div class="avatar" style="width:34px;height:34px;font-size:13px">{{ a.username[:1]|upper }}</div>
+        <div class="grow"><b>{{ a.username }}</b></div>
+        {% if a.id == session.admin_id %}<span class="badge b-run">Siz</span>{% else %}
+        <form method="post" class="inline" data-confirm="«{{ a.username }}» admin o'chirilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="delete_admin">
+          <input type="hidden" name="admin_id" value="{{ a.id }}">
+          <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
+        </form>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="add_admin">
+      <div class="field"><label for="nu">Yangi admin logini</label><input type="text" id="nu" name="username" required></div>
+      <div class="field"><label for="np">Paroli</label><input type="password" id="np" name="password" required minlength="6" autocomplete="new-password"></div>
+      <button class="btn ghost">{{ icon('plus') }} Admin qo'shish</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

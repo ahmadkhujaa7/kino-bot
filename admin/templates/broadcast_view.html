@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Xabar #{{ b.id }}{% endblock %}
+{% block content %}
+{% set pct = ((b.sent + b.failed) / b.total * 100)|round(1) if b.total else (100 if b.status == 'done' else 0) %}
+<div class="topbar">
+  <div>
+    <h1>Xabar #{{ b.id }} {% if b.is_test %}<span class="badge b-test" style="vertical-align:middle">Test</span>{% endif %}</h1>
+    <p>{{ b.created_at|dt }} da yaratilgan</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('broadcasts') }}">← Xabarlar</a>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card" id="progress-card" data-status-url="{{ url_for('broadcast_status', bid=b.id) }}" data-status="{{ b.status }}">
+      <div class="card-head"><h2>{{ icon('send') }} Yuborish holati</h2>{% include "_bc_status.html" %}</div>
+      <div class="progress"><div id="bar" style="width:{{ pct }}%"></div></div>
+      <div class="kv">
+        <div><b id="k-sent">{{ b.sent|num }}</b><small>Yetkazildi</small></div>
+        <div><b id="k-failed">{{ b.failed|num }}</b><small>Yetmadi (bloklagan)</small></div>
+        <div><b id="k-total">{{ b.total|num }}</b><small>Jami</small></div>
+      </div>
+      {% if b.status == 'pending' %}
+      <div class="note warn" style="margin:16px 0 0">{{ icon('clock') }}<span>Navbatda. Agar uzoq turib qolsa — bot (<code>bot.py</code>) ishlab turganini tekshiring.</span></div>
+      {% endif %}
+      <div class="note warn" id="err" style="margin:16px 0 0;{{ '' if b.error else 'display:none' }}">{{ icon('x') }}<span id="err-text">{{ b.error or '' }}</span></div>
+      {% if b.finished_at %}<p class="muted" style="margin:14px 0 0;font-size:13px">Tugagan: {{ b.finished_at|dt }}</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:14px">Amallar</h2>
+      <div class="row">
+        {% if b.status in ('pending', 'running') %}
+        <form method="post" action="{{ url_for('broadcast_cancel', bid=b.id) }}" class="inline" data-confirm="Yuborish to'xtatilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn danger">{{ icon('stop') }} To'xtatish</button>
+        </form>
+        {% endif %}
+        {% if b.is_test and b.status == 'done' %}
+        <form method="post" action="{{ url_for('broadcast_send_all', bid=b.id) }}" class="inline"
+              data-confirm="Shu xabar {{ audience|num }} ta foydalanuvchiga yuborilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn success">{{ icon('send') }} Hammaga yuborish ({{ audience|num }})</button>
+        </form>
+        {% endif %}
+        {% if b.mode == 'compose' %}
+        <a class="btn ghost" href="{{ url_for('broadcast_new', **{'from': b.id}) }}">{{ icon('refresh') }} Tahrirlab qayta yuborish</a>
+        {% endif %}
+        {% if b.status not in ('pending', 'running') %}
+        <form method="post" action="{{ url_for('broadcast_delete', bid=b.id) }}" class="inline" data-confirm="Xabar tarixdan o'chirilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn ghost">{{ icon('trash') }} O'chirish</button>
+        </form>
+        {% endif %}
+      </div>
+      {% if b.is_test %}<p class="hint" style="margin-top:12px">Test xabar faqat <code>ADMIN_IDS</code> dagi akkauntlarga yuborildi. Hammasi to'g'ri bo'lsa — «Hammaga yuborish» ni bosing.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="phone-head">
+      <div class="avatar">🎬</div>
+      <div><b>{% if bot_username %}@{{ bot_username }}{% else %}Kino bot{% endif %}</b><small>ko'rinishi</small></div>
+    </div>
+    <div class="chat-bg">
+      <div class="bubble">
+        {% if b.mode == 'copy' %}
+          <div class="copy-ph">📎 Kanal postining nusxasi<br><small>Post #{{ b.message_id }}</small></div>
+        {% else %}
+          {% if media_name %}
+          <div class="media">
+            {% if b.media_type == 'photo' %}<img src="{{ url_for('media', name=media_name) }}" alt="">
+            {% elif b.media_type == 'video' %}<video src="{{ url_for('media', name=media_name) }}" muted controls></video>
+            {% else %}<div class="ph">📄 {{ media_name }}</div>{% endif %}
+          </div>
+          {% endif %}
+          <div class="txt">{{ b.text|tg }}</div>
+        {% endif %}
+        <div class="time">12:00</div>
+      </div>
+      {% if buttons %}
+      <div class="kb">
+        {% for row in buttons %}<div class="kr">{% for btn in row %}<span title="{{ btn.url }}">{{ btn.text }}</span>{% endfor %}</div>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>pollBroadcast();</script>{% endblock %}

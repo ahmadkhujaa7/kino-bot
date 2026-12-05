@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Reklama va xabarlar{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Reklama va xabarlar</h1><p>Barcha foydalanuvchilarga matn, rasm, video yoki kanal postini tugmalar bilan yuboring</p></div>
+  <a class="btn" href="{{ url_for('broadcast_new') }}">{{ icon('send') }} Yangi xabar</a>
+</div>
+
+<div class="card">
+  {% if items %}
+  <div style="overflow-x:auto">
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Xabar</th><th>Holat</th><th class="hide-m">Natija</th><th class="hide-m">Sana</th><th></th></tr></thead>
+    <tbody>
+    {% for b in items %}
+    <tr>
+      <td class="muted">{{ b.id }}</td>
+      <td class="title-cell">
+        <b>{% if b.mode == 'copy' %}📎 Kanal posti{% elif b.media_type == 'photo' %}🖼 Rasm{% elif b.media_type == 'video' %}🎥 Video{% elif b.media_type %}📄 Fayl{% else %}✉️ Matn{% endif %}
+          {% if b.is_test %}<span class="badge b-test" style="margin-left:4px">Test</span>{% endif %}</b>
+        <small>{{ (b.text or '')|striptags|truncate(70) }}</small>
+      </td>
+      <td>{% include "_bc_status.html" %}</td>
+      <td class="hide-m">{{ b.sent|num }} / {{ b.total|num }}{% if b.failed %} <span class="muted">({{ b.failed|num }} xato)</span>{% endif %}</td>
+      <td class="hide-m muted">{{ b.created_at|dt }}</td>
+      <td class="actions"><a class="btn sm ghost" href="{{ url_for('broadcast_view', bid=b.id) }}">Ochish</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="big">📣</div>Hali xabar yuborilmagan.<br><br>
+    <a class="btn" href="{{ url_for('broadcast_new') }}">{{ icon('send') }} Birinchi xabarni yuborish</a></div>
+  {% endif %}
+</div>
+{% endblock %}

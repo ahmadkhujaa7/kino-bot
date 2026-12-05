@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Admin panel{% endblock %} · Kino bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+</head>
+<body>
+<div class="toasts">
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+  <div class="toast {{ cat }}">{{ icon('check' if cat == 'success' else 'x') }}<span>{{ msg }}</span></div>
+  {% endfor %}
+</div>
+
+{% if session.admin_id %}
+{% set ep = request.endpoint or '' %}
+<div class="mobile-bar">
+  <button class="icon-btn" data-nav-toggle>{{ icon('menu') }}</button>
+  <b>🎬 Kino bot</b>
+</div>
+<div class="layout">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">🎬</div>
+      <div><b>Kino bot</b><small>{% if bot_username %}@{{ bot_username }}{% else %}Admin panel{% endif %}</small></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">Asosiy</div>
+      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">{{ icon('dash') }} Statistika</a>
+      <a href="{{ url_for('movies') }}" class="{{ 'active' if ep in ('movies', 'movie_edit') }}">{{ icon('film') }} Kinolar</a>
+      <a href="{{ url_for('movie_add') }}" class="{{ 'active' if ep == 'movie_add' }}">{{ icon('plus') }} Kino qo'shish</a>
+      <div class="nav-label">Auditoriya</div>
+      <a href="{{ url_for('broadcasts') }}" class="{{ 'active' if ep.startswith('broadcast') }}">{{ icon('mega') }} Reklama va xabarlar</a>
+      <a href="{{ url_for('channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
+      <div class="nav-label">Tizim</div>
+      <a href="{{ url_for('settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ icon('sliders') }} Sozlamalar</a>
+    </nav>
+    <div class="side-foot">
+      <div class="avatar">{{ session.admin_name[:1]|upper }}</div>
+      <div class="who">{{ session.admin_name }}<small>Administrator</small></div>
+      <form method="post" action="{{ url_for('logout') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="icon-btn" title="Chiqish">{{ icon('logout') }}</button>
+      </form>
+    </div>
+  </aside>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+  {% block guest %}{% endblock %}
+{% endif %}
+<script src="{{ url_for('static', filename='app.js') }}?v=2"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

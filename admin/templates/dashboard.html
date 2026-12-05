@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Statistika{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Statistika</h1><p>Bot faoliyati bir qarashda</p></div>
+  <div class="row">
+    <a class="btn ghost" href="{{ url_for('broadcast_new') }}">{{ icon('mega') }} Xabar yuborish</a>
+    <a class="btn" href="{{ url_for('movie_add') }}">{{ icon('plus') }} Kino qo'shish</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="ic c1">{{ icon('users') }}</div><div><div class="n">{{ s.users|num }}</div><div class="l">Foydalanuvchilar</div></div></div>
+  <div class="stat"><div class="ic c2">{{ icon('trend') }}</div><div><div class="n">+{{ s.today|num }}</div><div class="l">Bugun qo'shilgan</div></div></div>
+  <div class="stat"><div class="ic c3">{{ icon('film') }}</div><div><div class="n">{{ s.movies|num }}</div><div class="l">Kinolar</div></div></div>
+  <div class="stat"><div class="ic c4">{{ icon('eye') }}</div><div><div class="n">{{ s.views|num }}</div><div class="l">Ko'rishlar</div></div></div>
+  <div class="stat"><div class="ic c5">{{ icon('shield') }}</div><div><div class="n">{{ s.active|num }}</div><div class="l">Faol (bloklamagan)</div></div></div>
+</div>
+
+<div class="grid g-main">
+  <div class="card stretch">
+    <div class="card-head"><h2>{{ icon('trend') }} Yangi foydalanuvchilar — 14 kun</h2></div>
+    <div class="chart">
+      {% for c in chart %}
+      <div class="bar" title="{{ c.label }}: {{ c.value }}">
+        <span class="v">{{ c.value if c.value else '' }}</span>
+        <div style="height:{{ (c.value / peak * 100)|round(1) }}%"></div>
+        <small>{{ c.label[:2] }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('user') }} Oxirgi qo'shilganlar</h2></div>
+    {% if latest_users %}
+    <ul class="list">
+      {% for u in latest_users %}
+      <li>
+        <div class="avatar" style="width:34px;height:34px;font-size:13px">{{ (u.full_name or '?')[:1]|upper }}</div>
+        <div class="grow"><b>{{ u.full_name }}</b><small>{% if u.username %}@{{ u.username }}{% else %}ID {{ u.id }}{% endif %}</small></div>
+        <small class="muted">{{ u.joined_at|dt('%d.%m %H:%M') }}</small>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty"><div class="big">👥</div>Hali hech kim botga kirmagan</div>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="card-head"><h2>🔥 Eng ko'p ko'rilgan</h2><a href="{{ url_for('movies') }}" class="muted">Barchasi →</a></div>
+    {% if top %}
+    <ul class="list">
+      {% for m in top %}
+      <li><span class="chip">{{ m.code }}</span><div class="grow"><b>{{ m.title }}</b></div><span class="muted">{{ icon('eye') }} {{ m.views|num }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty"><div class="big">🎬</div>Hali kino yo'q. <a href="{{ url_for('movie_add') }}">Birinchisini qo'shing</a></div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>📣 Oxirgi xabarlar</h2><a href="{{ url_for('broadcasts') }}" class="muted">Barchasi →</a></div>
+    {% if recent_bc %}
+    <ul class="list">
+      {% for b in recent_bc %}
+      <li>
+        <div class="grow"><a href="{{ url_for('broadcast_view', bid=b.id) }}"><b>Xabar #{{ b.id }}</b></a>
+          <small>{{ b.created_at|dt }} · {{ b.sent|num }} / {{ b.total|num }} yuborildi</small></div>
+        {% include "_bc_status.html" %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty"><div class="big">📣</div>Hali xabar yuborilmagan</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

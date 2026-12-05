@@ -1,0 +1,670 @@
+"""Web admin panel (Flask).
+
+Ishga tushirish:  python admin/app.py
+"""
+import json
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timedelta, timezone
+from functools import wraps
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from flask import (Flask, abort, flash, jsonify, redirect, render_template, request,
+                   send_from_directory, session, url_for)
+from markupsafe import Markup
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import database as db
+import tghtml
+from icons import icon
+from config import (ADMIN_IDS, ADMIN_PASSWORD, ADMIN_USERNAME, BOT_TOKEN, MEDIA_DIR, PANEL_HOST,
+                    PANEL_PORT, SECRET_KEY, TZ_OFFSET)
+
+app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=SECRET_KEY or secrets.token_hex(32),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7,
+    MAX_CONTENT_LENGTH=50 * 1024 * 1024,  # Bot API orqali yuklash limiti — 50 MB
+)
+PER_PAGE = 25
+PHOTO_EXT = {"jpg", "jpeg", "png", "webp"}
+VIDEO_EXT = {"mp4", "mov", "m4v"}
+
+
+# ---------------- Boshlang'ich sozlash ----------------
+
+def bootstrap() -> None:
+    db.init_db()
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    with db.get_db() as conn:
+        if conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0:
+            if not ADMIN_PASSWORD:
+                sys.exit("Birinchi ishga tushirishda .env faylida ADMIN_PASSWORD ni kiriting")
+            conn.execute("INSERT INTO admins (username, password_hash) VALUES (?, ?)",
+                         (ADMIN_USERNAME, generate_password_hash(ADMIN_PASSWORD)))
+            print(f"Admin yaratildi: {ADMIN_USERNAME}")
+    if not SECRET_KEY:
+        print("OGOHLANTIRISH: SECRET_KEY berilmagan — har restartda sessiyalar o'chadi")
+
+
+# ---------------- Shablon yordamchilari ----------------
+
+@app.template_filter("dt")
+def fmt_dt(value, fmt="%d.%m.%Y %H:%M"):
+    if not value:
+        return "—"
+    try:
+        d = datetime.strptime(str(value)[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return value
+    return (d + timedelta(hours=TZ_OFFSET)).strftime(fmt)
+
+
+@app.template_filter("tg")
+def tg_render(text):
+    return Markup(tghtml.render(text or ""))
+
+
+@app.template_filter("num")
+def fmt_num(n):
+    return f"{int(n or 0):,}".replace(",", " ")
+
+
+# ---------------- Xavfsizlik: login, CSRF, urinishlar limiti ----------------
+
+_failed: dict[str, list] = {}  # ip -> [xato_soni, bloklangan_vaqt]
+MAX_FAILS, LOCK_SECONDS = 5, 300
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not session.get("admin_id"):
+            return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def csrf_token() -> str:
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    return session["csrf"]
+
+
+app.jinja_env.globals.update(csrf_token=csrf_token, icon=icon)
+
+
+@app.before_request
+def check_csrf():
+    if request.method == "POST":
+        token = request.form.get("csrf_token", "")
+        if not token or not secrets.compare_digest(token, session.get("csrf", "")):
+            abort(400, "CSRF token noto'g'ri. Sahifani yangilab qayta urinib ko'ring.")
+
+
+@app.errorhandler(413)
+def too_large(_):
+    flash("Fayl juda katta. Maksimum 50 MB. Kattaroq video uchun «Kanal postidan» usulini tanlang.", "error")
+    return redirect(request.referrer or url_for("dashboard"))
+
+
+# ---------------- Telegram Bot API ----------------
+
+def tg(method: str, **params) -> dict:
+    if not BOT_TOKEN:
+        return {"ok": False, "description": "BOT_TOKEN berilmagan"}
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
+    data = urllib.parse.urlencode(params).encode()
+    try:
+        with urllib.request.urlopen(url, data=data, timeout=15) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            return json.load(e)
+        except Exception:
+            return {"ok": False, "description": f"HTTP {e.code}"}
+    except Exception as e:
+        return {"ok": False, "description": str(e)}
+
+
+_bot_info: dict = {}
+
+
+def bot_info() -> dict:
+    if not _bot_info and BOT_TOKEN:
+        me = tg("getMe")
+        if me.get("ok"):
+            _bot_info.update(me["result"])
+    return _bot_info
+
+
+@app.context_processor
+def inject_globals():
+    return {"bot_username": bot_info().get("username", "") if session.get("admin_id") else ""}
+
+
+LINK_RE = re.compile(
+    r"^(?:https?://)?(?:t\.me|telegram\.me)/(?:c/(\d+)|([A-Za-z][A-Za-z0-9_]{3,}))/(?:\d+/)?(\d+)/?(?:\?.*)?$"
+)
+
+
+def parse_post_link(link: str):
+    """https://t.me/c/123456/78 yoki https://t.me/kanal/78 → (chat_id, message_id)."""
+    m = LINK_RE.match(link.strip())
+    if not m:
+        return None
+    chat = f"-100{m.group(1)}" if m.group(1) else "@" + m.group(2)
+    return chat, int(m.group(3))
+
+
+def verify_post(link: str):
+    """Linkni tekshiradi: bot kanalda adminmi, post mavjudmi. (chat_id, message_id, xato) qaytaradi."""
+    parsed = parse_post_link(link)
+    if not parsed:
+        return None, None, "Link noto'g'ri. Masalan: https://t.me/c/1234567890/15 yoki https://t.me/kanal/15"
+    chat, msg_id = parsed
+    if not BOT_TOKEN:
+        return chat, msg_id, None
+
+    info = tg("getChat", chat_id=chat)
+    if not info.get("ok"):
+        return None, None, "Kanal topilmadi. Botni shu kanalga admin qilib qo'shing."
+    chat_id = info["result"]["id"]
+    member = tg("getChatMember", chat_id=chat_id, user_id=bot_info().get("id", 0))
+    if member.get("result", {}).get("status") not in ("administrator", "creator"):
+        return None, None, "Bot bu kanalda admin emas. Avval botni kanalga admin qiling."
+
+    # Post borligini tekshirish: adminga jimgina nusxalab, darhol o'chiramiz
+    if ADMIN_IDS:
+        res = tg("copyMessage", chat_id=ADMIN_IDS[0], from_chat_id=chat_id, message_id=msg_id,
+                 disable_notification="true")
+        if res.get("ok"):
+            tg("deleteMessage", chat_id=ADMIN_IDS[0], message_id=res["result"]["message_id"])
+        elif "chat not found" not in res.get("description", "").lower():
+            return None, None, f"Post topilmadi yoki nusxalab bo'lmaydi: {res.get('description')}"
+    return str(chat_id), msg_id, None
+
+
+# ---------------- Auth ----------------
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if session.get("admin_id"):
+        return redirect(url_for("dashboard"))
+    if request.method == "POST":
+        ip = request.headers.get("X-Real-IP") or request.remote_addr or "?"
+        fails, locked_until = _failed.get(ip, [0, 0])
+        if locked_until > time.time():
+            flash(f"Juda ko'p xato urinish. {int(locked_until - time.time()) // 60 + 1} daqiqadan so'ng urinib ko'ring.", "error")
+            return render_template("login.html")
+
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        with db.get_db() as conn:
+            admin = conn.execute("SELECT * FROM admins WHERE username=?", (username,)).fetchone()
+
+        if admin and check_password_hash(admin["password_hash"], password):
+            _failed.pop(ip, None)
+            session.clear()
+            session.permanent = True
+            session["admin_id"] = admin["id"]
+            session["admin_name"] = admin["username"]
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard"))
+
+        fails += 1
+        _failed[ip] = [fails, time.time() + LOCK_SECONDS if fails >= MAX_FAILS else 0]
+        flash("Login yoki parol noto'g'ri", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+# ---------------- Bosh sahifa ----------------
+
+@app.route("/")
+@login_required
+def dashboard():
+    with db.get_db() as conn:
+        top = conn.execute("SELECT * FROM movies ORDER BY views DESC, id DESC LIMIT 5").fetchall()
+        latest_users = conn.execute("SELECT * FROM users ORDER BY joined_at DESC LIMIT 6").fetchall()
+        recent_bc = conn.execute("SELECT * FROM broadcasts WHERE is_test=0 ORDER BY id DESC LIMIT 4").fetchall()
+        rows = conn.execute(
+            "SELECT date(joined_at) d, COUNT(*) c FROM users WHERE joined_at >= date('now','-13 days') GROUP BY d"
+        ).fetchall()
+    counts = {r["d"]: r["c"] for r in rows}
+    today = datetime.now(timezone.utc).date()
+    chart = []
+    for i in range(13, -1, -1):
+        d = today - timedelta(days=i)
+        chart.append({"label": d.strftime("%d.%m"), "value": counts.get(d.isoformat(), 0)})
+    peak = max([c["value"] for c in chart] + [1])
+    return render_template("dashboard.html", s=db.stats(), top=top, latest_users=latest_users,
+                           recent_bc=recent_bc, chart=chart, peak=peak)
+
+
+# ---------------- Kinolar ----------------
+
+@app.route("/api/new-code")
+@login_required
+def api_new_code():
+    return jsonify(code=db.generate_code())
+
+
+@app.route("/movies")
+@login_required
+def movies():
+    q = request.args.get("q", "").strip()
+    page = max(request.args.get("page", 1, type=int), 1)
+    where, params = "", []
+    if q:
+        where = "WHERE code = ? OR title LIKE ?"
+        params = [q, f"%{q}%"]
+    with db.get_db() as conn:
+        total = conn.execute(f"SELECT COUNT(*) FROM movies {where}", params).fetchone()[0]
+        rows = conn.execute(f"SELECT * FROM movies {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                            params + [PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
+    pages = max((total + PER_PAGE - 1) // PER_PAGE, 1)
+    return render_template("movies.html", movies=rows, q=q, page=page, pages=pages, total=total)
+
+
+def read_movie_form(conn, movie_id=None):
+    f = request.form
+    data = {k: f.get(k, "").strip() for k in ("code", "title", "description", "post_link")}
+    if not re.fullmatch(r"\d{5}", data["code"]):
+        return data, "Kod 5 xonali raqam bo'lishi kerak"
+    if conn.execute("SELECT 1 FROM movies WHERE code=? AND id IS NOT ?", (data["code"], movie_id)).fetchone():
+        return data, f"{data['code']} kodi band. 🎲 tugmasi bilan yangisini oling"
+    if not data["title"]:
+        return data, "Kino nomini kiriting"
+    if not data["post_link"]:
+        return data, "Kanaldagi post linkini kiriting"
+
+    old = conn.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone() if movie_id else None
+    if old and old["post_link"] == data["post_link"]:
+        data["from_chat_id"], data["message_id"] = old["from_chat_id"], old["message_id"]
+    else:
+        chat_id, msg_id, err = verify_post(data["post_link"])
+        if err:
+            return data, err
+        data["from_chat_id"], data["message_id"] = chat_id, msg_id
+    return data, None
+
+
+@app.route("/movies/add", methods=["GET", "POST"])
+@login_required
+def movie_add():
+    with db.get_db() as conn:
+        if request.method == "POST":
+            data, err = read_movie_form(conn)
+            if not err:
+                conn.execute(
+                    "INSERT INTO movies (code, title, description, post_link, from_chat_id, message_id) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (data["code"], data["title"], data["description"], data["post_link"],
+                     data["from_chat_id"], data["message_id"]),
+                )
+                flash(f"«{data['title']}» qo'shildi. Kodi: {data['code']}", "success")
+                return redirect(url_for("movie_add") if request.form.get("again") else url_for("movies"))
+            flash(err, "error")
+            movie = data
+        else:
+            movie = {"code": db.generate_code(conn)}
+    return render_template("movie_form.html", movie=movie, is_edit=False)
+
+
+@app.route("/movies/<int:movie_id>/edit", methods=["GET", "POST"])
+@login_required
+def movie_edit(movie_id):
+    with db.get_db() as conn:
+        movie = conn.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone()
+        if not movie:
+            abort(404)
+        if request.method == "POST":
+            data, err = read_movie_form(conn, movie_id)
+            if not err:
+                conn.execute(
+                    "UPDATE movies SET code=?, title=?, description=?, post_link=?, from_chat_id=?, message_id=? "
+                    "WHERE id=?",
+                    (data["code"], data["title"], data["description"], data["post_link"],
+                     data["from_chat_id"], data["message_id"], movie_id),
+                )
+                flash("O'zgarishlar saqlandi", "success")
+                return redirect(url_for("movies"))
+            flash(err, "error")
+            movie = {**dict(movie), **data}
+    return render_template("movie_form.html", movie=movie, is_edit=True)
+
+
+@app.route("/movies/<int:movie_id>/delete", methods=["POST"])
+@login_required
+def movie_delete(movie_id):
+    with db.get_db() as conn:
+        conn.execute("DELETE FROM movies WHERE id=?", (movie_id,))
+    flash("Kino o'chirildi", "success")
+    return redirect(request.referrer or url_for("movies"))
+
+
+# ---------------- Reklama / xabar yuborish ----------------
+
+def read_buttons(raw: str):
+    rows = db.parse_buttons(raw)
+    for row in rows:
+        if len(row) > 8:
+            return None, "Bir qatorda 8 tadan ko'p tugma bo'lmaydi"
+        for b in row:
+            b["text"], b["url"] = str(b["text"]).strip()[:64], str(b["url"]).strip()
+            if not b["url"].startswith(("http://", "https://", "tg://")):
+                return None, f"«{b['text']}» tugmasining havolasi https:// bilan boshlanishi kerak"
+    return rows, None
+
+
+def save_media(file):
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    media_type = "photo" if ext in PHOTO_EXT else "video" if ext in VIDEO_EXT else "document"
+    if request.form.get("as_document"):
+        media_type = "document"
+    name = f"{uuid.uuid4().hex}.{ext or 'bin'}"
+    file.save(MEDIA_DIR / name)
+    return media_type, str(MEDIA_DIR / name)
+
+
+@app.route("/broadcasts")
+@login_required
+def broadcasts():
+    with db.get_db() as conn:
+        rows = conn.execute("SELECT * FROM broadcasts ORDER BY id DESC LIMIT 100").fetchall()
+    return render_template("broadcasts.html", items=rows)
+
+
+@app.route("/broadcasts/new", methods=["GET", "POST"])
+@login_required
+def broadcast_new():
+    form = {"mode": "compose", "text": "", "post_link": "", "buttons": "[]"}
+    if request.method == "POST":
+        f = request.form
+        form = {"mode": f.get("mode", "compose"), "text": f.get("text", "").strip(),
+                "post_link": f.get("post_link", "").strip(), "buttons": f.get("buttons", "[]")}
+        is_test = f.get("action") == "test"
+        err = None
+        buttons, err = read_buttons(form["buttons"])
+        row = {"mode": form["mode"], "buttons": json.dumps(buttons or [], ensure_ascii=False), "is_test": int(is_test)}
+
+        if is_test and not ADMIN_IDS:
+            err = err or ".env faylida ADMIN_IDS ko'rsatilmagan — test xabar kimga borishini bilmayman"
+
+        if not err and form["mode"] == "copy":
+            chat_id, msg_id, err = verify_post(form["post_link"])
+            row.update(from_chat_id=chat_id, message_id=msg_id)
+        elif not err:
+            file = request.files.get("media")
+            has_file = bool(file and file.filename)
+            reuse = f.get("reuse_media", type=int)
+            if not form["text"] and not has_file and not reuse:
+                err = "Xabar matnini yozing yoki rasm/video yuklang"
+            elif problems := tghtml.check(form["text"]):
+                err = "Matnda xato: " + "; ".join(problems)
+            else:
+                limit = 1024 if (has_file or reuse) else 4096
+                if tghtml.visible_length(form["text"]) > limit:
+                    err = f"Matn juda uzun: {'rasm/video bilan' if limit == 1024 else ''} {limit} belgigacha bo'lishi mumkin"
+            if not err:
+                row["text"] = form["text"]
+                if has_file:
+                    row["media_type"], row["media_path"] = save_media(file)
+                elif reuse:
+                    src = db.get_broadcast(reuse)
+                    if src and src["media_path"]:
+                        row.update(media_type=src["media_type"], media_path=src["media_path"],
+                                   media_file_id=src["media_file_id"])
+
+        if err:
+            flash(err, "error")
+        else:
+            cols = ", ".join(row)
+            with db.get_db() as conn:
+                bid = conn.execute(f"INSERT INTO broadcasts ({cols}) VALUES ({', '.join('?' * len(row))})",
+                                   tuple(row.values())).lastrowid
+            flash("Test xabar navbatga qo'yildi — Telegram'ingizni tekshiring" if is_test
+                  else "Xabar navbatga qo'yildi. Bot hozir yuborishni boshlaydi", "success")
+            return redirect(url_for("broadcast_view", bid=bid))
+    reuse = request.args.get("from", type=int)
+    if reuse and request.method == "GET":
+        src = db.get_broadcast(reuse)
+        if src:
+            form = {"mode": src["mode"], "text": src["text"] or "", "buttons": src["buttons"] or "[]",
+                    "post_link": "", "reuse": src,
+                    "reuse_media_name": Path(src["media_path"]).name if src["media_path"] else ""}
+    return render_template("broadcast_form.html", form=form, audience=db.stats()["active"],
+                           admin_count=len(ADMIN_IDS))
+
+
+@app.route("/broadcasts/<int:bid>")
+@login_required
+def broadcast_view(bid):
+    b = db.get_broadcast(bid)
+    if not b:
+        abort(404)
+    return render_template("broadcast_view.html", b=b, buttons=db.parse_buttons(b["buttons"]),
+                           media_name=Path(b["media_path"]).name if b["media_path"] else None,
+                           audience=db.stats()["active"])
+
+
+@app.route("/broadcasts/<int:bid>/status")
+@login_required
+def broadcast_status(bid):
+    b = db.get_broadcast(bid)
+    if not b:
+        abort(404)
+    return jsonify({k: b[k] for k in ("status", "total", "sent", "failed", "error")})
+
+
+@app.route("/broadcasts/<int:bid>/send-all", methods=["POST"])
+@login_required
+def broadcast_send_all(bid):
+    """Test qilingan xabarni hammaga yuborish (nusxa yaratiladi)."""
+    b = db.get_broadcast(bid)
+    if not b:
+        abort(404)
+    cols = ("mode", "text", "media_type", "media_path", "media_file_id", "from_chat_id", "message_id", "buttons")
+    with db.get_db() as conn:
+        new_id = conn.execute(f"INSERT INTO broadcasts ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                              tuple(b[c] for c in cols)).lastrowid
+    flash("Xabar barcha foydalanuvchilarga yuborish uchun navbatga qo'yildi", "success")
+    return redirect(url_for("broadcast_view", bid=new_id))
+
+
+@app.route("/broadcasts/<int:bid>/cancel", methods=["POST"])
+@login_required
+def broadcast_cancel(bid):
+    with db.get_db() as conn:
+        conn.execute("UPDATE broadcasts SET status='cancelled', finished_at=CURRENT_TIMESTAMP "
+                     "WHERE id=? AND status IN ('pending','running')", (bid,))
+    flash("Yuborish to'xtatildi", "success")
+    return redirect(url_for("broadcast_view", bid=bid))
+
+
+@app.route("/broadcasts/<int:bid>/delete", methods=["POST"])
+@login_required
+def broadcast_delete(bid):
+    with db.get_db() as conn:
+        b = conn.execute("SELECT * FROM broadcasts WHERE id=?", (bid,)).fetchone()
+        if b and b["status"] in ("pending", "running"):
+            flash("Avval yuborishni to'xtating", "error")
+            return redirect(url_for("broadcast_view", bid=bid))
+        conn.execute("DELETE FROM broadcasts WHERE id=?", (bid,))
+        if b and b["media_path"]:
+            still_used = conn.execute("SELECT 1 FROM broadcasts WHERE media_path=?", (b["media_path"],)).fetchone()
+            if not still_used:
+                Path(b["media_path"]).unlink(missing_ok=True)
+    flash("Xabar o'chirildi", "success")
+    return redirect(url_for("broadcasts"))
+
+
+@app.route("/media/<path:name>")
+@login_required
+def media(name):
+    return send_from_directory(MEDIA_DIR, name)
+
+
+# ---------------- Majburiy obuna kanallari ----------------
+
+@app.route("/channels")
+@login_required
+def channels():
+    with db.get_db() as conn:
+        rows = conn.execute("SELECT * FROM channels ORDER BY id").fetchall()
+    return render_template("channels.html", channels=rows, has_token=bool(BOT_TOKEN))
+
+
+@app.route("/channels/add", methods=["POST"])
+@login_required
+def channel_add():
+    chat_id = request.form.get("chat_id", "").strip()
+    invite_link = request.form.get("invite_link", "").strip()
+    title = request.form.get("title", "").strip()
+
+    if chat_id.startswith(("https://t.me/", "t.me/")) and "+" not in chat_id and "joinchat" not in chat_id:
+        chat_id = "@" + chat_id.split("t.me/", 1)[1].strip("/")
+    if not chat_id:
+        flash("Kanal ID yoki @username kiriting", "error")
+        return redirect(url_for("channels"))
+
+    if BOT_TOKEN:
+        chat = tg("getChat", chat_id=chat_id)
+        if not chat.get("ok"):
+            flash(f"Kanal topilmadi: {chat.get('description')}. Botni kanalga admin qilib qo'shing.", "error")
+            return redirect(url_for("channels"))
+        info = chat["result"]
+        member = tg("getChatMember", chat_id=info["id"], user_id=bot_info().get("id", 0))
+        if member.get("result", {}).get("status") != "administrator":
+            flash("Bot bu kanalda admin emas. Avval botni kanalga admin qiling.", "error")
+            return redirect(url_for("channels"))
+        chat_id = str(info["id"])
+        title = title or info.get("title", chat_id)
+        if not invite_link:
+            invite_link = f"https://t.me/{info['username']}" if info.get("username") else info.get("invite_link", "")
+    elif chat_id.startswith("@"):
+        invite_link = invite_link or f"https://t.me/{chat_id[1:]}"
+        title = title or chat_id
+
+    if not title or not invite_link:
+        flash("Kanal nomi va havolasi kerak (yopiq kanal uchun taklif havolasini kiriting)", "error")
+        return redirect(url_for("channels"))
+
+    with db.get_db() as conn:
+        if conn.execute("SELECT 1 FROM channels WHERE chat_id=?", (chat_id,)).fetchone():
+            flash("Bu kanal allaqachon qo'shilgan", "error")
+        else:
+            conn.execute("INSERT INTO channels (chat_id, title, invite_link) VALUES (?,?,?)",
+                         (chat_id, title, invite_link))
+            flash(f"«{title}» kanali qo'shildi", "success")
+    return redirect(url_for("channels"))
+
+
+@app.route("/channels/<int:cid>/toggle", methods=["POST"])
+@login_required
+def channel_toggle(cid):
+    with db.get_db() as conn:
+        conn.execute("UPDATE channels SET is_active = 1 - is_active WHERE id=?", (cid,))
+    return redirect(url_for("channels"))
+
+
+@app.route("/channels/<int:cid>/edit", methods=["POST"])
+@login_required
+def channel_edit(cid):
+    title = request.form.get("title", "").strip()
+    link = request.form.get("invite_link", "").strip()
+    if title and link:
+        with db.get_db() as conn:
+            conn.execute("UPDATE channels SET title=?, invite_link=? WHERE id=?", (title, link, cid))
+        flash("Kanal yangilandi", "success")
+    else:
+        flash("Nom va havola bo'sh bo'lmasin", "error")
+    return redirect(url_for("channels"))
+
+
+@app.route("/channels/<int:cid>/delete", methods=["POST"])
+@login_required
+def channel_delete(cid):
+    with db.get_db() as conn:
+        conn.execute("DELETE FROM channels WHERE id=?", (cid,))
+    flash("Kanal o'chirildi", "success")
+    return redirect(url_for("channels"))
+
+
+# ---------------- Sozlamalar ----------------
+
+@app.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    with db.get_db() as conn:
+        if request.method == "POST":
+            action = request.form.get("action")
+            if action == "bot":
+                welcome = request.form.get("welcome_text", "").strip()
+                if not welcome:
+                    flash("Start xabari bo'sh bo'lmasin", "error")
+                elif problems := tghtml.check(welcome):
+                    flash("Start xabarida xato: " + "; ".join(problems), "error")
+                else:
+                    db.set_setting("welcome_text", welcome)
+                    db.set_setting("protect_content", "1" if request.form.get("protect_content") else "0")
+                    flash("Bot sozlamalari saqlandi", "success")
+            elif action == "password":
+                me = conn.execute("SELECT * FROM admins WHERE id=?", (session["admin_id"],)).fetchone()
+                old, new, new2 = (request.form.get(k, "") for k in ("old", "new", "new2"))
+                if not check_password_hash(me["password_hash"], old):
+                    flash("Joriy parol noto'g'ri", "error")
+                elif len(new) < 6:
+                    flash("Yangi parol kamida 6 belgidan iborat bo'lsin", "error")
+                elif new != new2:
+                    flash("Yangi parollar mos kelmadi", "error")
+                else:
+                    conn.execute("UPDATE admins SET password_hash=? WHERE id=?",
+                                 (generate_password_hash(new), me["id"]))
+                    flash("Parol o'zgartirildi", "success")
+            elif action == "add_admin":
+                username = request.form.get("username", "").strip()
+                password = request.form.get("password", "")
+                if not username or len(password) < 6:
+                    flash("Login kiriting, parol kamida 6 belgi bo'lsin", "error")
+                elif conn.execute("SELECT 1 FROM admins WHERE username=?", (username,)).fetchone():
+                    flash("Bu login band", "error")
+                else:
+                    conn.execute("INSERT INTO admins (username, password_hash) VALUES (?,?)",
+                                 (username, generate_password_hash(password)))
+                    flash(f"«{username}» admin qo'shildi", "success")
+            elif action == "delete_admin":
+                aid = request.form.get("admin_id", type=int)
+                if aid == session["admin_id"]:
+                    flash("O'zingizni o'chira olmaysiz", "error")
+                else:
+                    conn.execute("DELETE FROM admins WHERE id=?", (aid,))
+                    flash("Admin o'chirildi", "success")
+            return redirect(url_for("settings"))
+        admins = conn.execute("SELECT id, username FROM admins ORDER BY id").fetchall()
+    return render_template("settings.html", admins=admins, welcome=db.get_setting("welcome_text"),
+                           protect=db.get_setting("protect_content") == "1")
+
+
+bootstrap()
+
+if __name__ == "__main__":
+    app.run(host=PANEL_HOST, port=PANEL_PORT, debug=False)

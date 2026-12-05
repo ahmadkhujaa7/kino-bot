@@ -1,0 +1,3 @@
+{%- set st = {'pending': ('b-wait', 'Navbatda'), 'running': ('b-run', 'Yuborilmoqda'), 'done': ('b-ok', 'Yuborildi'),
+               'cancelled': ('b-off', "To'xtatildi"), 'failed': ('b-err', 'Xato')}[b.status] -%}
+<span class="badge {{ st[0] }}" data-status-badge>{{ st[1] }}</span>

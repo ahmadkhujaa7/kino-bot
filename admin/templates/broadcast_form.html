@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Yangi xabar{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Yangi xabar</h1><p>{{ audience|num }} ta faol foydalanuvchiga yuboriladi</p></div>
+  <a class="btn ghost" href="{{ url_for('broadcasts') }}">← Xabarlar</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="composer" class="grid g-main" style="align-items:start">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="mode" id="mode" value="{{ form.mode }}">
+  <input type="hidden" name="buttons" id="buttons" value="{{ form.buttons }}">
+
+  <div>
+    <div class="card">
+      <div class="tabs" data-tabs>
+        <button type="button" data-mode="compose" class="{{ 'on' if form.mode == 'compose' }}">{{ icon('pen') }} Yozish</button>
+        <button type="button" data-mode="copy" class="{{ 'on' if form.mode == 'copy' }}">{{ icon('link') }} Kanal postidan</button>
+      </div>
+
+      <div data-pane="compose" {{ 'hidden' if form.mode != 'compose' }}>
+        <div class="field">
+          <span class="lbl">Rasm, video yoki fayl <span class="muted" style="font-weight:400">(ixtiyoriy, 50 MB gacha)</span></span>
+          {% if form.reuse and form.reuse.media_path %}
+          <label class="note" id="reuse-note" style="cursor:pointer;margin-bottom:10px">
+            <input type="checkbox" name="reuse_media" value="{{ form.reuse.id }}" checked data-reuse
+                   data-src="{{ url_for('media', name=form.reuse_media_name) }}" data-type="{{ form.reuse.media_type }}">
+            <span>#{{ form.reuse.id }}-xabardagi {{ {'photo': 'rasm', 'video': 'video'}.get(form.reuse.media_type, 'fayl') }} ishlatiladi</span>
+          </label>
+          {% endif %}
+          <div class="dropzone" data-dropzone>
+            <input type="file" name="media" id="media" accept="image/*,video/*,.pdf,.zip,.apk,.doc,.docx">
+            <div>{{ icon('upload') }}</div>
+            <div data-dz-label><b>Faylni tanlang</b> yoki shu yerga tashlang</div>
+          </div>
+          <label class="switch" style="margin-top:10px;font-size:14px">
+            <input type="checkbox" name="as_document" value="1"><span class="tg"></span> Fayl (document) sifatida yuborish
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="lbl">Matn</span>
+          <div class="toolbar" data-toolbar>
+            <button type="button" data-wrap="b" title="Qalin"><b>B</b></button>
+            <button type="button" data-wrap="i" title="Kursiv"><i>I</i></button>
+            <button type="button" data-wrap="u" title="Tagiga chizilgan"><u>U</u></button>
+            <button type="button" data-wrap="s" title="Ustidan chizilgan"><s>S</s></button>
+            <button type="button" data-wrap="code" title="Kod">&lt;/&gt;</button>
+            <button type="button" data-wrap="tg-spoiler" title="Yashirin matn">▒ Spoiler</button>
+            <button type="button" data-wrap="blockquote" title="Iqtibos">❝ Iqtibos</button>
+            <button type="button" data-link title="Havola">🔗 Havola</button>
+          </div>
+          <textarea name="text" id="text" rows="8" placeholder="Xabar matnini yozing...">{{ form.text }}</textarea>
+          <div class="counter"><span id="count">0</span> / <span id="limit">4096</span></div>
+        </div>
+      </div>
+
+      <div data-pane="copy" {{ 'hidden' if form.mode != 'copy' }}>
+        <div class="field">
+          <label for="post_link">Post linki</label>
+          <input type="url" id="post_link" name="post_link" value="{{ form.post_link }}" placeholder="https://t.me/kanal/123">
+          <div class="hint">Bot admin bo'lgan kanaldagi istalgan post (matn, rasm, video, albom emas). Post qanday bo'lsa, shunday nusxalanadi — tugmalarni pastda qo'shasiz.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>{{ icon('plus') }} Tugmalar</h2>
+        <button type="button" class="btn sm soft" data-add-row>{{ icon('plus') }} Qator qo'shish</button>
+      </div>
+      <div class="btn-builder" id="builder"></div>
+      <div class="hint" id="builder-empty">Tugma yo'q. «Qator qo'shish» ni bosing — har qatorga bir nechta tugma qo'yish mumkin.</div>
+    </div>
+
+    <div class="card">
+      <div class="row spread">
+        <div class="muted" style="font-size:14px">Avval o'zingizga test qilib ko'ring, keyin hammaga yuboring.</div>
+        <div class="row">
+          <button class="btn ghost" name="action" value="test" {% if not admin_count %}disabled title="ADMIN_IDS ko'rsatilmagan"{% endif %}>{{ icon('test') }} Test (o'zimga)</button>
+          <button class="btn" name="action" value="send" data-confirm-btn="Xabar {{ audience|num }} ta foydalanuvchiga yuborilsinmi?">{{ icon('send') }} Hammaga yuborish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="phone-head">
+      <div class="avatar">🎬</div>
+      <div><b>{% if bot_username %}@{{ bot_username }}{% else %}Kino bot{% endif %}</b><small>ko'rinishi</small></div>
+    </div>
+    <div class="chat-bg">
+      <div class="bubble" id="pv-bubble">
+        <div class="media" id="pv-media"></div>
+        <div class="txt" id="pv-text"></div>
+        <div class="time">12:00</div>
+      </div>
+      <div class="kb" id="pv-kb"></div>
+    </div>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script>initComposer();</script>{% endblock %}

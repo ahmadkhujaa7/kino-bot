@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Kirish{% endblock %}
+{% block guest %}
+<div class="auth">
+  <div class="auth-art">
+    <div class="brand" style="padding:0"><div class="logo">🎬</div><div><b>Kino bot</b><small>Boshqaruv paneli</small></div></div>
+    <div>
+      <h2>Kinolar, reklama va obunalar —<br>hammasi bir joyda.</h2>
+      <p>Kino qo'shing, foydalanuvchilarga xabar yuboring va majburiy obunani boshqaring.</p>
+    </div>
+    <small style="color:#8f8bc4">© Kino bot admin</small>
+    <div class="reel">🎞</div>
+  </div>
+  <div class="auth-form">
+    <form method="post">
+      <h1>Xush kelibsiz 👋</h1>
+      <p class="muted" style="margin:0 0 26px">Davom etish uchun hisobingizga kiring</p>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="u">Login</label>
+        <input type="text" id="u" name="username" required autofocus autocomplete="username" placeholder="admin">
+      </div>
+      <div class="field">
+        <label for="p">Parol</label>
+        <input type="password" id="p" name="password" required autocomplete="current-password" placeholder="••••••••">
+      </div>
+      <button class="btn block" style="margin-top:8px;padding:13px">Kirish</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

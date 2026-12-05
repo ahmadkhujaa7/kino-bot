@@ -1,0 +1,222 @@
+/* Kino bot admin panel — kichik yordamchi skriptlar */
+(function () {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+  // Mobil menyu
+  $$("[data-nav-toggle]").forEach(b => b.addEventListener("click", () => document.body.classList.toggle("nav-open")));
+  document.addEventListener("click", e => {
+    if (document.body.classList.contains("nav-open") && !e.target.closest(".side, [data-nav-toggle]")) {
+      document.body.classList.remove("nav-open");
+    }
+  });
+
+  // Toastlar
+  window.toast = function (msg, type = "success") {
+    let box = $(".toasts");
+    const t = document.createElement("div");
+    t.className = "toast " + type;
+    t.textContent = msg;
+    box.appendChild(t);
+    hideLater(t);
+  };
+  function hideLater(t) {
+    setTimeout(() => { t.classList.add("hide"); setTimeout(() => t.remove(), 300); }, 5000);
+  }
+  $$(".toast").forEach(hideLater);
+
+  // Nusxalash
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); }
+    catch (_) {
+      const ta = document.createElement("textarea"); ta.value = b.dataset.copy;
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast("Nusxalandi: " + b.dataset.copy);
+  });
+
+  // Tasdiqlash
+  $$("form[data-confirm]").forEach(f => f.addEventListener("submit", e => {
+    if (!confirm(f.dataset.confirm)) e.preventDefault();
+  }));
+  $$("[data-confirm-btn]").forEach(b => b.addEventListener("click", e => {
+    if (!confirm(b.dataset.confirmBtn)) e.preventDefault();
+  }));
+
+  // Yangi 5 xonali kod
+  $$("[data-newcode]").forEach(b => b.addEventListener("click", async () => {
+    const r = await fetch("/api/new-code");
+    if (r.ok) { const j = await r.json(); const inp = $(b.dataset.newcode); inp.value = j.code; inp.focus(); }
+  }));
+
+  // ---------- Telegram HTML → xavfsiz preview ----------
+  const MAP = { b: "b", strong: "b", i: "i", em: "i", u: "u", ins: "u", s: "s", strike: "s", del: "s",
+                code: "code", pre: "pre", a: "a", "tg-spoiler": "span", blockquote: "blockquote", span: "span" };
+  function tgPreview(src) {
+    const doc = new DOMParser().parseFromString("<div>" + (src || "") + "</div>", "text/html");
+    const out = document.createElement("div");
+    (function walk(from, to) {
+      from.childNodes.forEach(n => {
+        if (n.nodeType === 3) {
+          n.textContent.split("\n").forEach((part, i) => {
+            if (i) to.appendChild(document.createElement("br"));
+            to.appendChild(document.createTextNode(part));
+          });
+        } else if (n.nodeType === 1) {
+          const tag = n.tagName.toLowerCase();
+          if (!MAP[tag]) { walk(n, to); return; }
+          const el = document.createElement(MAP[tag]);
+          if (tag === "a") {
+            const h = n.getAttribute("href") || "";
+            if (/^(https?|tg):\/\//.test(h)) el.href = h;
+            el.target = "_blank"; el.rel = "noopener";
+          }
+          if (tag === "tg-spoiler" || tag === "span") el.className = "spoiler";
+          to.appendChild(el); walk(n, el);
+        }
+      });
+    })(doc.body.firstChild, out);
+    return out;
+  }
+  const visibleLen = src => new DOMParser().parseFromString("<div>" + (src || "") + "</div>", "text/html").body.textContent.length;
+
+  // ---------- Xabar yozish sahifasi ----------
+  window.initComposer = function () {
+    const form = $("#composer");
+    const modeInp = $("#mode"), text = $("#text"), file = $("#media"), btnInp = $("#buttons");
+    const asDoc = $("input[name=as_document]"), reuse = $("[data-reuse]");
+    let rows;
+    try { rows = JSON.parse(btnInp.value || "[]"); } catch (_) { rows = []; }
+
+    // Tablar
+    $$("[data-tabs] button").forEach(b => b.addEventListener("click", () => {
+      modeInp.value = b.dataset.mode;
+      $$("[data-tabs] button").forEach(x => x.classList.toggle("on", x === b));
+      $$("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.mode);
+      render();
+    }));
+
+    // Formatlash tugmalari
+    function wrap(open, close) {
+      const s = text.selectionStart, e = text.selectionEnd, v = text.value;
+      text.value = v.slice(0, s) + open + v.slice(s, e) + close + v.slice(e);
+      text.focus(); text.selectionStart = s + open.length; text.selectionEnd = e + open.length;
+      render();
+    }
+    $$("[data-wrap]").forEach(b => b.addEventListener("click", () => wrap(`<${b.dataset.wrap}>`, `</${b.dataset.wrap}>`)));
+    $("[data-link]").addEventListener("click", () => {
+      const url = prompt("Havola (https://...)", "https://");
+      if (url && /^https?:\/\/.+/.test(url)) wrap(`<a href="${url.replace(/"/g, "%22")}">`, "</a>");
+    });
+
+    // Fayl
+    const dz = $("[data-dropzone]");
+    ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, () => dz.classList.add("drag")));
+    ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, () => dz.classList.remove("drag")));
+    file.addEventListener("change", () => {
+      const f = file.files[0];
+      $("[data-dz-label]").innerHTML = f ? `<b>${f.name.replace(/</g, "&lt;")}</b> · ${(f.size / 1048576).toFixed(1)} MB` : "<b>Faylni tanlang</b> yoki shu yerga tashlang";
+      if (f && f.size > 50 * 1048576) toast("Fayl 50 MB dan katta — «Kanal postidan» usulidan foydalaning", "error");
+      if (f && reuse) reuse.checked = false;
+      render();
+    });
+    [asDoc, reuse].forEach(x => x && x.addEventListener("change", render));
+    text.addEventListener("input", render);
+
+    // Tugmalar konstruktori
+    const builder = $("#builder");
+    function sync() { btnInp.value = JSON.stringify(rows); $("#builder-empty").hidden = rows.length > 0; renderPreview(); }
+    function drawBuilder() {
+      builder.innerHTML = "";
+      rows.forEach((row, ri) => {
+        const r = document.createElement("div"); r.className = "brow";
+        const head = document.createElement("div"); head.className = "brow-head"; head.textContent = (ri + 1) + "-qator";
+        r.appendChild(head);
+        row.forEach((btn, bi) => {
+          const it = document.createElement("div"); it.className = "bitem";
+          it.innerHTML = `<input type="text" placeholder="Tugma matni" maxlength="64"><input type="url" placeholder="https://...">
+            <button type="button" class="btn-icon red" title="O'chirish"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
+          const [t, u] = it.querySelectorAll("input");
+          t.value = btn.text || ""; u.value = btn.url || "";
+          t.addEventListener("input", () => { btn.text = t.value; sync(); });
+          u.addEventListener("input", () => { btn.url = u.value; sync(); });
+          it.querySelector("button").addEventListener("click", () => {
+            row.splice(bi, 1); if (!row.length) rows.splice(ri, 1); drawBuilder(); sync();
+          });
+          r.appendChild(it);
+        });
+        const add = document.createElement("button");
+        add.type = "button"; add.className = "btn sm ghost"; add.textContent = "+ Shu qatorga yana tugma";
+        add.addEventListener("click", () => { row.push({ text: "", url: "" }); drawBuilder(); sync(); });
+        r.appendChild(add);
+        builder.appendChild(r);
+      });
+      sync();
+    }
+    $("[data-add-row]").addEventListener("click", () => { rows.push([{ text: "", url: "" }]); drawBuilder(); });
+    form.addEventListener("submit", () => {
+      rows = rows.map(r => r.filter(b => b.text.trim() && b.url.trim())).filter(r => r.length);
+      btnInp.value = JSON.stringify(rows);
+    });
+
+    // Preview
+    let objUrl = null;
+    function renderPreview() {
+      const kb = $("#pv-kb"); kb.innerHTML = "";
+      rows.forEach(row => {
+        const btns = row.filter(b => (b.text || "").trim());
+        if (!btns.length) return;
+        const r = document.createElement("div"); r.className = "kr";
+        btns.forEach(b => { const s = document.createElement("span"); s.textContent = b.text; r.appendChild(s); });
+        kb.appendChild(r);
+      });
+    }
+    function render() {
+      const media = $("#pv-media"), txt = $("#pv-text");
+      media.innerHTML = ""; txt.innerHTML = "";
+      if (modeInp.value === "copy") {
+        media.innerHTML = '<div class="copy-ph">📎 Kanal postining nusxasi shu yerda bo\'ladi</div>';
+      } else {
+        const f = file.files[0];
+        const useReuse = !f && reuse && reuse.checked;
+        let kind = null, src = null, name = "";
+        if (f) {
+          if (objUrl) URL.revokeObjectURL(objUrl);
+          objUrl = URL.createObjectURL(f); src = objUrl; name = f.name;
+          kind = f.type.startsWith("image/") ? "photo" : f.type.startsWith("video/") ? "video" : "document";
+        } else if (useReuse) { src = reuse.dataset.src; kind = reuse.dataset.type; name = "fayl"; }
+        if (asDoc && asDoc.checked && kind) kind = "document";
+        if (kind === "photo") media.innerHTML = `<img src="${src}" alt="">`;
+        else if (kind === "video") media.innerHTML = `<video src="${src}" muted></video>`;
+        else if (kind) { const d = document.createElement("div"); d.className = "ph"; d.textContent = "📄 " + name; media.appendChild(d); }
+        if (text.value.trim()) txt.appendChild(tgPreview(text.value));
+        else if (!kind) txt.innerHTML = '<span class="muted">Xabar matni shu yerda ko\'rinadi</span>';
+
+        const limit = kind ? 1024 : 4096, n = visibleLen(text.value);
+        $("#count").textContent = n; $("#limit").textContent = limit;
+        $(".counter").style.color = n > limit ? "var(--danger)" : "";
+      }
+      renderPreview();
+    }
+    drawBuilder();
+    render();
+  };
+
+  // ---------- Yuborish holatini kuzatish ----------
+  window.pollBroadcast = function () {
+    const card = $("#progress-card");
+    if (!card || !["pending", "running"].includes(card.dataset.status)) return;
+    const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    const timer = setInterval(async () => {
+      try {
+        const r = await fetch(card.dataset.statusUrl); if (!r.ok) return;
+        const s = await r.json();
+        $("#k-sent").textContent = fmt(s.sent); $("#k-failed").textContent = fmt(s.failed); $("#k-total").textContent = fmt(s.total);
+        $("#bar").style.width = (s.total ? (s.sent + s.failed) / s.total * 100 : 0) + "%";
+        if (s.status !== card.dataset.status) { clearInterval(timer); location.reload(); }
+      } catch (_) {}
+    }, 2000);
+  };
+})();
