@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Yangilanish{% endblock %}
+{% block content %}
+{% set active = status.state in ('queued', 'running') %}
+{% set labels = {'success': ('b-ok', 'Muvaffaqiyatli'), 'up_to_date': ('b-off', "Yangilik yo'q"), 'failed': ('b-err', 'Xato'),
+                 'rolled_back': ('b-wait', 'Eski versiya tiklandi'), 'running': ('b-run', 'Bajarilmoqda'), 'queued': ('b-run', 'Navbatda')} %}
+<div class="topbar">
+  <div><h1>Yangilanish</h1><p>GitHub'dagi yangi versiyani bir tugma bilan xavfsiz o'rnatish</p></div>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-head">
+        <h2>{{ icon('shield') }} Joriy versiya</h2>
+        <span class="chip" style="font-size:15px">v{{ ver.version }}</span>
+      </div>
+      {% if ver.commit %}
+      <ul class="list">
+        <li><div class="grow">Oxirgi o'zgarish<small>{{ ver.subject }}</small></div><code>{{ ver.short }}</code></li>
+        <li><div class="grow">Sana</div><span>{{ ver.date }}</span></li>
+      </ul>
+      {% endif %}
+
+      {% if not is_git %}
+      <div class="note warn" style="margin:14px 0 0">{{ icon('x') }}<span>Loyiha <code>git clone</code> orqali o'rnatilmagan (masalan, zip'dan ochilgan). Avtomatik yangilash ishlashi uchun serverga GitHub'dan klon qiling — README'da ko'rsatilgan.</span></div>
+      {% elif not sup %}
+      <div class="note warn" style="margin:14px 0 0">{{ icon('x') }}<span>Bot va panel <code>run.py</code> orqali ishga tushirilmagan. Yangilashdan keyin ularni qayta ishga tushiradigan jarayon yo'q. Serverda <code>python run.py</code> (yoki README'dagi systemd servisi) bilan ishga tushiring.</span></div>
+      {% else %}
+      <div class="row" style="margin-top:16px;gap:8px">
+        <span class="badge {{ 'b-ok' if sup.bot else 'b-err' }}">Bot {{ 'ishlayapti' if sup.bot else "to'xtagan" }}</span>
+        <span class="badge {{ 'b-ok' if sup.panel else 'b-err' }}">Panel {{ 'ishlayapti' if sup.panel else "to'xtagan" }}</span>
+        {% set up = now - sup.started %}
+        <span class="muted" style="font-size:13px">· {% if up < 3600 %}{{ (up / 60)|int }} daqiqadan{% elif up < 172800 %}{{ (up / 3600)|int }} soatdan{% else %}{{ (up / 86400)|int }} kundan{% endif %} beri ishlayapti</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card" id="check-card">
+      <div class="card-head">
+        <h2>{{ icon('refresh') }} Yangi versiya</h2>
+        <button type="button" class="btn sm soft" id="check-btn" {{ 'disabled' if not is_git or active }}>{{ icon('search') }} Tekshirish</button>
+      </div>
+      <div id="check-result" class="muted">«Tekshirish» tugmasini bosing — GitHub'da yangi versiya bor-yo'qligini ko'raman.</div>
+      <form method="post" action="{{ url_for('system_action', action='update') }}" id="update-form" hidden
+            data-confirm="Yangi versiya o'rnatilsinmi? Bot va panel bir necha soniyaga qayta ishga tushadi.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" style="margin-top:16px" {{ 'disabled' if not sup or active }}>{{ icon('upload') }} Yangilash</button>
+      </form>
+    </div>
+
+    <div class="card" id="progress" data-active="{{ 1 if active else 0 }}" {{ 'hidden' if not status.steps }}>
+      <div class="card-head">
+        <h2>{{ icon('clock') }} {{ 'Jarayon' if active else 'Oxirgi yangilash' }}</h2>
+        {% set lb = labels.get(status.state, ('b-off', status.state)) %}
+        <span class="badge {{ lb[0] }}" id="p-state">{{ lb[1] }}</span>
+      </div>
+      <ul class="list" id="p-steps">
+        {% for s in status.steps %}<li><small class="muted" style="width:60px">{{ s.t[11:] }}</small><div class="grow">{{ s.msg }}</div></li>{% endfor %}
+      </ul>
+      <div class="note warn" id="p-error" style="margin:12px 0 0;white-space:pre-wrap;{{ '' if status.error else 'display:none' }}">{{ status.error }}</div>
+      <div class="hint" id="p-wait" {{ 'hidden' if not active }}>Panel qayta ishga tushganda sahifa bir necha soniya javob bermasligi mumkin — bu normal.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2 style="margin-bottom:14px">{{ icon('shield') }} Xavfsizlik</h2>
+      <ol class="steps">
+        <li><span>Yangilashdan oldin baza <b>zaxira nusxasi</b> olinadi.</span></li>
+        <li><span>Yangi kod <b>alohida papkada</b>, bazaning nusxasida sinovdan o'tadi — ishlab turgan bot to'xtamaydi.</span></li>
+        <li><span>Sinov o'tmasa — hech narsa o'zgarmaydi.</span></li>
+        <li><span>Yangi versiya ishga tushmasa — <b>avtomatik eski versiyaga</b> qaytadi.</span></li>
+        <li><span><code>.env</code>, baza va rasmlar yangilanishda o'zgarmaydi.</span></li>
+      </ol>
+      {% if rollback %}
+      <form method="post" action="{{ url_for('system_action', action='rollback') }}" data-confirm="Oldingi versiyaga ({{ rollback[:7] }}) qaytilsinmi?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn ghost block" {{ 'disabled' if not sup or active }}>{{ icon('refresh') }} Oldingi versiyaga qaytish</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('clock') }} Tarix</h2>
+      {% if history %}
+      <ul class="list">
+        {% for h in history %}
+        {% set lb = labels.get(h.result, ('b-off', h.result)) %}
+        <li>
+          <div class="grow">{{ 'Yangilash' if h.action == 'update' else 'Qaytish' }}
+            {% if h.to %}<code>{{ h.from }}</code> → <code>{{ h.to }}</code>{% endif %}
+            <small>{{ h.started }} · {{ h.by }}</small></div>
+          <span class="badge {{ lb[0] }}">{{ lb[1] }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted" style="margin:0">Hali yangilanmagan</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('download') }} Baza zaxiralari</h2>
+      {% if backups %}
+      <ul class="list">
+        {% for b in backups %}
+        <li><div class="grow">{{ b.time }}<small>{{ (b.size / 1024)|round(1) }} KB</small></div>
+          <a class="btn-icon" title="Yuklab olish" href="{{ url_for('system_backup', name=b.name) }}">{{ icon('download') }}</a></li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Oxirgi 10 ta nusxa saqlanadi.</p>
+      {% else %}<p class="muted" style="margin:0">Hali zaxira yo'q — birinchi yangilashda yaratiladi</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>initSystem({{ url_for('system_check')|tojson }}, {{ url_for('system_status')|tojson }});</script>{% endblock %}

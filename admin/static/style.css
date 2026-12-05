@@ -119,6 +119,7 @@ main { flex: 1; min-width: 0; padding: 30px 34px 60px; }
   white-space: nowrap;
 }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(109, 94, 252, .38); }
+.btn:disabled, .btn-icon:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
 .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
 .btn.ghost:hover { border-color: #cfd0e6; background: #fafaff; }
 .btn.soft { background: var(--accent-soft); color: var(--accent); box-shadow: none; }

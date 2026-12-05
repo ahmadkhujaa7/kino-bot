@@ -220,3 +220,47 @@
     }, 2000);
   };
 })();
+
+/* ---------- Yangilanish sahifasi ---------- */
+window.initSystem = function (checkUrl, statusUrl) {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const LABELS = { success: ["b-ok", "Muvaffaqiyatli"], up_to_date: ["b-off", "Yangilik yo'q"], failed: ["b-err", "Xato"],
+                   rolled_back: ["b-wait", "Eski versiya tiklandi"], running: ["b-run", "Bajarilmoqda"], queued: ["b-run", "Navbatda"] };
+
+  const btn = $("#check-btn");
+  btn && btn.addEventListener("click", async () => {
+    const box = $("#check-result");
+    btn.disabled = true; box.innerHTML = "⏳ GitHub tekshirilmoqda...";
+    try {
+      const r = await fetch(checkUrl); const j = await r.json();
+      if (!j.ok) { box.innerHTML = `<div class="note warn" style="margin:0">❌ ${esc(j.error)}</div>`; return; }
+      if (!j.commits.length) { box.innerHTML = "✅ Siz eng oxirgi versiyadasiz."; $("#update-form").hidden = true; return; }
+      box.innerHTML = `<div style="margin-bottom:8px"><b>${j.commits.length} ta yangilik</b>${j.remote_version ? ` · v${esc(j.remote_version)}` : ""}</div>
+        <ul class="list">${j.commits.map(c => `<li><code>${esc(c.short)}</code><div class="grow">${esc(c.subject)}<small>${esc(c.date)}</small></div></li>`).join("")}</ul>`;
+      $("#update-form").hidden = false;
+    } catch (e) { box.textContent = "Tarmoq xatosi: " + e; }
+    finally { btn.disabled = false; }
+  });
+
+  const card = $("#progress");
+  if (!card || card.dataset.active !== "1") return;
+  let misses = 0;
+  const tick = async () => {
+    try {
+      const r = await fetch(statusUrl, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const s = await r.json(); misses = 0;
+      card.hidden = false;
+      $("#p-steps").innerHTML = (s.steps || []).map(x => `<li><small class="muted" style="width:60px">${esc(x.t.slice(11))}</small><div class="grow">${esc(x.msg)}</div></li>`).join("");
+      const lb = LABELS[s.state] || ["b-off", s.state]; const st = $("#p-state"); st.className = "badge " + lb[0]; st.textContent = lb[1];
+      if (!["queued", "running"].includes(s.state)) { setTimeout(() => location.reload(), 1200); return; }
+    } catch (_) {
+      misses++;  // panel qayta ishga tushayotgan bo'lishi mumkin
+      $("#p-wait").hidden = false;
+      if (misses > 1) $("#p-wait").textContent = "🔄 Panel qayta ishga tushmoqda, kuting...";
+    }
+    setTimeout(tick, 2000);
+  };
+  tick();
+};

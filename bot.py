@@ -279,6 +279,11 @@ async def run_broadcast(bot: Bot, row) -> None:
                 return
         db.update_broadcast(bid, status="done", finished_at=now())
         log.info("Xabar #%s tugadi: %s yuborildi, %s xato", bid, sent, failed)
+    except asyncio.CancelledError:
+        # bot to'xtatilmoqda (masalan, yangilash) — joyini saqlaymiz, qayta ishga tushganda davom etadi
+        db.update_broadcast(bid, sent=sent, failed=failed, last_user_id=last_id)
+        log.info("Xabar #%s to'xtatildi, %s-foydalanuvchidan davom etadi", bid, last_id)
+        raise
     except FatalBroadcastError as e:
         db.update_broadcast(bid, status="failed", error=str(e)[:500], sent=sent, failed=failed,
                             last_user_id=last_id, finished_at=now())
@@ -323,6 +328,11 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         worker.cancel()
+        try:
+            await worker
+        except (asyncio.CancelledError, Exception):
+            pass
+        await bot.session.close()
 
 
 if __name__ == "__main__":

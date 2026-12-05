@@ -25,6 +25,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import database as db
 import tghtml
+import updater
 from icons import icon
 from config import (ADMIN_IDS, ADMIN_PASSWORD, ADMIN_USERNAME, BOT_TOKEN, MEDIA_DIR, PANEL_HOST,
                     PANEL_PORT, SECRET_KEY, TZ_OFFSET)
@@ -139,10 +140,14 @@ def tg(method: str, **params) -> dict:
 
 
 _bot_info: dict = {}
+_bot_info_checked = 0.0
 
 
 def bot_info() -> dict:
-    if not _bot_info and BOT_TOKEN:
+    """Bot username/id (keshlanadi; xato bo'lsa 5 daqiqada bir qayta uriniladi)."""
+    global _bot_info_checked
+    if not _bot_info and BOT_TOKEN and time.time() - _bot_info_checked > 300:
+        _bot_info_checked = time.time()
         me = tg("getMe")
         if me.get("ok"):
             _bot_info.update(me["result"])
@@ -662,6 +667,57 @@ def settings():
         admins = conn.execute("SELECT id, username FROM admins ORDER BY id").fetchall()
     return render_template("settings.html", admins=admins, welcome=db.get_setting("welcome_text"),
                            protect=db.get_setting("protect_content") == "1")
+
+
+# ---------------- Tizim: kodni yangilash ----------------
+
+@app.route("/system")
+@login_required
+def system():
+    return render_template(
+        "system.html", ver=updater.current_version(), status=updater.read_status(),
+        sup=updater.supervisor_info(), is_git=updater.is_git_repo(), history=list(reversed(updater.history()))[:10],
+        backups=updater.list_backups(), rollback=updater.can_rollback(), now=time.time(),
+    )
+
+
+@app.route("/system/check")
+@login_required
+def system_check():
+    try:
+        updater.fetch()
+        return jsonify(ok=True, commits=updater.pending_commits(), remote_version=updater.remote_version())
+    except updater.UpdateError as e:
+        hint = ""
+        if "Authentication" in str(e) or "could not read" in str(e) or "Permission denied" in str(e):
+            hint = " Serverda GitHub'ga kirish sozlanmagan (deploy key yoki token kerak — README'ga qarang)."
+        return jsonify(ok=False, error=str(e)[:500] + hint)
+
+
+@app.route("/system/status")
+@login_required
+def system_status():
+    return jsonify(updater.read_status())
+
+
+@app.route("/system/<action>", methods=["POST"])
+@login_required
+def system_action(action):
+    if action not in ("update", "rollback"):
+        abort(404)
+    try:
+        updater.request(action, session.get("admin_name", "?"))
+        flash("Yangilash boshlandi. Jarayonni shu sahifada kuzating" if action == "update"
+              else "Oldingi versiyaga qaytish boshlandi", "success")
+    except updater.UpdateError as e:
+        flash(str(e), "error")
+    return redirect(url_for("system"))
+
+
+@app.route("/system/backups/<name>")
+@login_required
+def system_backup(name):
+    return send_from_directory(updater.BACKUPS, name, as_attachment=True)
 
 
 bootstrap()

@@ -13,7 +13,10 @@
 
 ```
 kino-bot/
+├── run.py               # Bot + panelni birga ishga tushiradi va kuzatadi (asosiy)
 ├── bot.py               # Telegram bot + reklama yuboruvchi
+├── updater.py           # Paneldan xavfsiz yangilash
+├── selftest.py          # Yangi versiyani o'rnatishdan oldingi sinov
 ├── admin/app.py         # Web admin panel
 ├── admin/templates/     # Panel sahifalari
 ├── admin/static/        # Dizayn (CSS) va JS
@@ -23,31 +26,67 @@ kino-bot/
 └── .env.example
 ```
 
-## O'rnatish
+## O'rnatish (server, Ubuntu)
+
+Repo private bo'lsa, serverga GitHub'dan o'qish huquqini bering (bir marta):
 
 ```bash
-cd kino-bot
-python3 -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env              # keyin .env ni to'ldiring
+ssh-keygen -t ed25519 -f ~/.ssh/kino_deploy -N ""
+cat ~/.ssh/kino_deploy.pub     # → GitHub: repo → Settings → Deploy keys → Add (Allow write access KERAK EMAS)
+printf "Host github.com\n  IdentityFile ~/.ssh/kino_deploy\n" >> ~/.ssh/config
 ```
 
-`.env` faylida albatta to'ldiring:
+So'ng:
 
-- `BOT_TOKEN`
-- `ADMIN_IDS` — o'z Telegram ID'ingiz
-- `ADMIN_PASSWORD`
-- `SECRET_KEY`
+```bash
+git clone git@github.com:ahmadkhujaa7/kino-bot.git /opt/kino-bot
+cd /opt/kino-bot
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+cp .env.example .env              # .env ni to'ldiring
+```
+
+`.env` faylida albatta to'ldiring: `BOT_TOKEN`, `ADMIN_IDS` (o'z Telegram ID'ingiz), `ADMIN_PASSWORD`, `SECRET_KEY`.
+
+> Paneldan yangilash ishlashi uchun loyiha **`git clone` orqali** o'rnatilgan bo'lishi kerak (zip emas).
 
 ## Ishga tushirish
 
-Ikkita alohida terminalda ishga tushiring:
+Bitta buyruq bilan bot ham, panel ham ishga tushadi:
 
 ```bash
-python bot.py           # bot (reklamani ham shu yuboradi — doim ishlab tursin)
-python admin/app.py     # panel → http://127.0.0.1:8000
+venv/bin/python run.py          # panel → http://127.0.0.1:8000
 ```
+
+Doimiy ishlashi uchun systemd servisi yarating — `/etc/systemd/system/kino.service`:
+
+```ini
+[Unit]
+Description=Kino bot + admin panel
+After=network-online.target
+
+[Service]
+User=root
+WorkingDirectory=/opt/kino-bot
+ExecStart=/opt/kino-bot/venv/bin/python run.py
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now kino
+journalctl -u kino -f            # loglarni ko'rish
+```
+
+`run.py` bot va panelni kuzatadi: biri yiqilsa, avtomatik qayta ko'taradi. Linux'da panel gunicorn bilan ishlaydi.
+
+Panelni tashqariga Nginx orqali chiqaring va **HTTPS** qo'ying (`certbot --nginx`). Nginx'da `client_max_body_size 50M;` yozing.
 
 ## Qanday ishlaydi
 
@@ -79,6 +118,23 @@ Bot xabarni ~20 ta/soniya tezlikda yuboradi. Botni bloklaganlar avtomatik belgil
 1. Botni kanalga **admin** qiling.
 2. Panel → **Majburiy obuna** → `@kanal` yoki `-100...` ni kiriting. Nom va havola avtomatik olinadi.
 
+### Kodni yangilash (paneldan)
+Yangi versiya GitHub'ga yuklanganda: panel → **Yangilanish** → **Tekshirish** → **Yangilash**.
+
+Yangilash quyidagi tartibda bajariladi:
+
+1. GitHub'dan yangi versiya yuklab olinadi.
+2. Ma'lumotlar bazasining **zaxira nusxasi** olinadi (`backups/` papkasiga, oxirgi 10 tasi saqlanadi, paneldan yuklab olsa bo'ladi).
+3. Yangi kod **alohida papkada**, bazaning nusxasida sinovdan o'tadi (`selftest.py`). Shu paytda bot va panel ishlashda davom etadi.
+4. Sinov o'tmasa, hech narsa o'zgarmaydi.
+5. Sinov o'tsa, kod almashtiriladi va bot hamda panel qayta ishga tushadi. Bunda faqat bir necha soniya uzilish bo'ladi.
+6. Yangi versiya ishga tushmasa, **avtomatik eski versiyaga qaytadi**.
+7. Kerak bo'lsa, **Oldingi versiyaga qaytish** tugmasi bilan qo'lda ham qaytish mumkin.
+
+`.env`, baza, rasmlar va zaxiralar git'da yo'q, shuning uchun yangilash ularga tegmaydi. Reklama yuborilayotgan paytda yangilansa, bot to'xtagan joyidan davom etadi.
+
+> Serverdagi kod fayllarini qo'lda o'zgartirmang: o'zgartirilgan bo'lsa, xavfsizlik uchun yangilash to'xtatiladi.
+
 ### Sozlamalar
 - `/start` xabari matni. `{name}` o'rniga foydalanuvchi ismi qo'yiladi.
 - **Kinolarni himoyalash**: yoqilsa, foydalanuvchi kinoni forward qila olmaydi va saqlay olmaydi.
@@ -87,36 +143,5 @@ Bot xabarni ~20 ta/soniya tezlikda yuboradi. Botni bloklaganlar avtomatik belgil
 ### Foydali
 - Kino havolasi `https://t.me/BOT?start=48213` ko'rinishida bo'ladi. Uni kinolar ro'yxatidagi 📋 tugmasi bilan nusxalaysiz va kanal postlariga qo'yasiz.
 - Botda `/stat` buyrug'i adminlarga tezkor statistikani ko'rsatadi.
-
-## Serverga joylash (Ubuntu, qisqacha)
-
-`/etc/systemd/system/kino-bot.service`:
-
-```ini
-[Unit]
-Description=Kino bot
-After=network.target
-
-[Service]
-WorkingDirectory=/opt/kino-bot
-ExecStart=/opt/kino-bot/venv/bin/python bot.py
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-`/etc/systemd/system/kino-panel.service` ham xuddi shunday yoziladi. Faqat `ExecStart` qatori boshqacha:
-
-```ini
-ExecStart=/opt/kino-bot/venv/bin/gunicorn -w 2 -b 127.0.0.1:8000 --chdir admin app:app
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now kino-bot kino-panel
-```
-
-Panelni tashqariga Nginx orqali chiqaring va **HTTPS** qo'ying (`certbot --nginx`). Nginx'da `client_max_body_size 50M;` yozing, aks holda katta rasm/video yuklanmaydi.
 
 > Avvalgi versiyani ishga tushirgan bo'lsangiz: eski `movies` jadvali avtomatik `movies_old_v1` deb qayta nomlanadi. Kinolarni yangi usulda (link bilan) qayta qo'shasiz.

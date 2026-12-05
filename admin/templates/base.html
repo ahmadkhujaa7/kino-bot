@@ -38,6 +38,7 @@
       <a href="{{ url_for('channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
       <div class="nav-label">Tizim</div>
       <a href="{{ url_for('settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ icon('sliders') }} Sozlamalar</a>
+      <a href="{{ url_for('system') }}" class="{{ 'active' if ep.startswith('system') }}">{{ icon('refresh') }} Yangilanish</a>
     </nav>
     <div class="side-foot">
       <div class="avatar">{{ session.admin_name[:1]|upper }}</div>

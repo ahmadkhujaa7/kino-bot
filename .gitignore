@@ -6,3 +6,6 @@ media/
 venv/
 __pycache__/
 *.pyc
+data/
+logs/
+backups/
