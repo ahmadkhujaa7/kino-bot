@@ -118,6 +118,28 @@ Bot xabarni ~20 ta/soniya tezlikda yuboradi. Botni bloklaganlar avtomatik belgil
 1. Botni kanalga **admin** qiling.
 2. Panel → **Majburiy obuna** → `@kanal` yoki `-100...` ni kiriting. Nom va havola avtomatik olinadi.
 
+### Premium (Telegram Stars)
+1. Panel → **Premium** → **Yangi tarif** (masalan: «1 oy», 30 kun, 100 ⭐).
+2. **Bot matnlari**da `/paysupport` matnidagi `@admin` ni o'z username'ingizga almashtiring.
+3. Shundan keyin botda `/premium` buyrug'i ishlaydi. Majburiy obuna xabarida ham «💎 Premium» tugmasi chiqadi.
+
+Premium foydalanuvchiga beriladigan imkoniyatlar:
+
+- majburiy kanallarga obuna bo'lmasdan kino oladi;
+- «Premium foydalanuvchilarga yubormaslik» belgilangan reklama xabarlari unga yuborilmaydi.
+
+Muddat sotib olinganda avvalgi muddat ustiga qo'shiladi. Tugashiga 1 kun qolganda bot eslatadi.
+
+To'lov qanday o'tadi:
+
+1. Foydalanuvchi birinchi xariddan oldin **shartlarga rozilik** bildiradi.
+2. To'lov Telegram'ning o'z oynasida Stars bilan amalga oshiriladi.
+3. Premium darhol faollashadi, adminlarga xabar boradi.
+
+Paneldagi **To'lovlar** ro'yxatidan Stars'ni foydalanuvchiga qaytarish (refund) mumkin. Bunda premium muddati ham qisqaradi. Istalgan foydalanuvchiga ID orqali premium **sovg'a qilish** ham mumkin.
+
+Yig'ilgan Stars bot hisobida turadi. Ularni @BotFather → Bot → Monetization (yoki Fragment) orqali yechib olasiz.
+
 ### Kodni yangilash (paneldan)
 Yangi versiya GitHub'ga yuklanganda: panel → **Yangilanish** → **Tekshirish** → **Yangilash**.
 

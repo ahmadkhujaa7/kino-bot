@@ -2,7 +2,7 @@
 {% block title %}Yangi xabar{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Yangi xabar</h1><p>{{ audience|num }} ta faol foydalanuvchiga yuboriladi</p></div>
+  <div><h1>Yangi xabar</h1><p><span id="aud">{{ (audience_np if form.skip_premium else audience)|num }}</span> ta faol foydalanuvchiga yuboriladi</p></div>
   <a class="btn ghost" href="{{ url_for('broadcasts') }}">← Xabarlar</a>
 </div>
 
@@ -74,11 +74,17 @@
     </div>
 
     <div class="card">
+      <label class="switch" style="margin-bottom:16px">
+        <input type="checkbox" name="skip_premium" value="1" {{ 'checked' if form.skip_premium }} data-skip-premium>
+        <span class="tg"></span>
+        <span>Premium foydalanuvchilarga yubormaslik <span class="muted" style="font-weight:400">— reklama bo'lsa yoqing (premium = reklamasiz)</span></span>
+      </label>
       <div class="row spread">
         <div class="muted" style="font-size:14px">Avval o'zingizga test qilib ko'ring, keyin hammaga yuboring.</div>
         <div class="row">
           <button class="btn ghost" name="action" value="test" {% if not admin_count %}disabled title="ADMIN_IDS ko'rsatilmagan"{% endif %}>{{ icon('test') }} Test (o'zimga)</button>
-          <button class="btn" name="action" value="send" data-confirm-btn="Xabar {{ audience|num }} ta foydalanuvchiga yuborilsinmi?">{{ icon('send') }} Hammaga yuborish</button>
+          <button class="btn" name="action" value="send" data-confirm-btn="Xabar {{ audience|num }} ta foydalanuvchiga yuborilsinmi?"
+                  data-aud-all="{{ audience }}" data-aud-np="{{ audience_np }}">{{ icon('send') }} Hammaga yuborish</button>
         </div>
       </div>
     </div>

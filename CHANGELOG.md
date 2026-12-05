@@ -1,5 +1,12 @@
 # O'zgarishlar tarixi
 
+## 2.2.0
+- 💎 **Premium (Telegram Stars)**: tariflar, /premium menyusi, Stars orqali to'lov, muddatni uzaytirish
+- Premium foydalanuvchilar majburiy obunasiz kino oladi va reklama xabarlari ularga yuborilmaydi
+- /terms (xariddan oldin rozilik), /paysupport — Telegram talablariga muvofiq
+- Admin panelda Premium bo'limi: tariflar, premium foydalanuvchilar, to'lovlar, Stars'ni qaytarish (refund), premium sovg'a qilish, matnlar
+- Premium tugashiga 1 kun qolganda eslatma, yangi to'lov haqida adminga xabar
+
 ## 2.1.0
 - Admin panelda **Yangilanish** bo'limi: GitHub'dagi yangi versiyani bir tugma bilan o'rnatish
 - Yangilashdan oldin bazaning zaxira nusxasi, yangi kodni alohida sinash, ishga tushmasa avtomatik eski versiyaga qaytish

@@ -401,15 +401,17 @@ def broadcasts():
 @app.route("/broadcasts/new", methods=["GET", "POST"])
 @login_required
 def broadcast_new():
-    form = {"mode": "compose", "text": "", "post_link": "", "buttons": "[]"}
+    form = {"mode": "compose", "text": "", "post_link": "", "buttons": "[]", "skip_premium": True}
     if request.method == "POST":
         f = request.form
         form = {"mode": f.get("mode", "compose"), "text": f.get("text", "").strip(),
-                "post_link": f.get("post_link", "").strip(), "buttons": f.get("buttons", "[]")}
+                "post_link": f.get("post_link", "").strip(), "buttons": f.get("buttons", "[]"),
+                "skip_premium": bool(f.get("skip_premium"))}
         is_test = f.get("action") == "test"
         err = None
         buttons, err = read_buttons(form["buttons"])
-        row = {"mode": form["mode"], "buttons": json.dumps(buttons or [], ensure_ascii=False), "is_test": int(is_test)}
+        row = {"mode": form["mode"], "buttons": json.dumps(buttons or [], ensure_ascii=False), "is_test": int(is_test),
+               "skip_premium": int(form["skip_premium"])}
 
         if is_test and not ADMIN_IDS:
             err = err or ".env faylida ADMIN_IDS ko'rsatilmagan — test xabar kimga borishini bilmayman"
@@ -454,10 +456,10 @@ def broadcast_new():
         src = db.get_broadcast(reuse)
         if src:
             form = {"mode": src["mode"], "text": src["text"] or "", "buttons": src["buttons"] or "[]",
-                    "post_link": "", "reuse": src,
+                    "post_link": "", "reuse": src, "skip_premium": bool(src["skip_premium"]),
                     "reuse_media_name": Path(src["media_path"]).name if src["media_path"] else ""}
-    return render_template("broadcast_form.html", form=form, audience=db.stats()["active"],
-                           admin_count=len(ADMIN_IDS))
+    return render_template("broadcast_form.html", form=form, audience=db.broadcast_audience(),
+                           audience_np=db.broadcast_audience(skip_premium=True), admin_count=len(ADMIN_IDS))
 
 
 @app.route("/broadcasts/<int:bid>")
@@ -468,7 +470,7 @@ def broadcast_view(bid):
         abort(404)
     return render_template("broadcast_view.html", b=b, buttons=db.parse_buttons(b["buttons"]),
                            media_name=Path(b["media_path"]).name if b["media_path"] else None,
-                           audience=db.stats()["active"])
+                           audience=db.broadcast_audience(bool(b["skip_premium"])))
 
 
 @app.route("/broadcasts/<int:bid>/status")
@@ -487,7 +489,8 @@ def broadcast_send_all(bid):
     b = db.get_broadcast(bid)
     if not b:
         abort(404)
-    cols = ("mode", "text", "media_type", "media_path", "media_file_id", "from_chat_id", "message_id", "buttons")
+    cols = ("mode", "text", "media_type", "media_path", "media_file_id", "from_chat_id", "message_id", "buttons",
+            "skip_premium")
     with db.get_db() as conn:
         new_id = conn.execute(f"INSERT INTO broadcasts ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                               tuple(b[c] for c in cols)).lastrowid
@@ -667,6 +670,138 @@ def settings():
         admins = conn.execute("SELECT id, username FROM admins ORDER BY id").fetchall()
     return render_template("settings.html", admins=admins, welcome=db.get_setting("welcome_text"),
                            protect=db.get_setting("protect_content") == "1")
+
+
+# ---------------- Premium (Telegram Stars) ----------------
+
+def _int(name: str, lo: int, hi: int):
+    v = request.form.get(name, type=int)
+    return v if v is not None and lo <= v <= hi else None
+
+
+@app.route("/premium")
+@login_required
+def premium():
+    q = request.args.get("q", "").strip()
+    with db.get_db() as conn:
+        tariffs = conn.execute(
+            "SELECT t.*, (SELECT COUNT(*) FROM payments p WHERE p.tariff_id=t.id AND p.status='paid' "
+            "AND p.source='stars') AS sold FROM tariffs t ORDER BY sort, days").fetchall()
+        where, params = "WHERE premium_until > datetime('now')", []
+        if q:
+            where += " AND (CAST(id AS TEXT)=? OR username LIKE ? OR full_name LIKE ?)"
+            params = [q.lstrip("@"), f"%{q.lstrip('@')}%", f"%{q}%"]
+        users = conn.execute(f"SELECT * FROM users {where} ORDER BY premium_until LIMIT 100", params).fetchall()
+        payments = conn.execute(
+            "SELECT p.*, u.full_name, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id "
+            "ORDER BY p.id DESC LIMIT 50").fetchall()
+        month = conn.execute("SELECT COALESCE(SUM(stars),0) FROM payments WHERE source='stars' AND status='paid' "
+                             "AND created_at >= datetime('now','-30 days')").fetchone()[0]
+    balance = None
+    if BOT_TOKEN:
+        r = tg("getMyStarBalance")
+        if r.get("ok"):
+            balance = r["result"].get("amount")
+    return render_template("premium.html", tariffs=tariffs, users=users, payments=payments, q=q, s=db.stats(),
+                           month=month, balance=balance,
+                           texts={k: db.get_setting(k) for k in ("premium_text", "terms_text", "paysupport_text")})
+
+
+@app.route("/premium/tariffs", methods=["POST"])
+@login_required
+def tariff_save():
+    tid = request.form.get("id", type=int)
+    name = request.form.get("name", "").strip()[:32]
+    days, stars, sort = _int("days", 1, 3650), _int("stars", 1, 100000), request.form.get("sort", 0, type=int)
+    desc = request.form.get("description", "").strip()[:255]
+    if not name or not days or not stars:
+        flash("Nom, muddat (1–3650 kun) va narx (1–100000 ⭐) to'g'ri kiritilsin", "error")
+        return redirect(url_for("premium"))
+    with db.get_db() as conn:
+        if tid:
+            conn.execute("UPDATE tariffs SET name=?, days=?, stars=?, description=?, sort=? WHERE id=?",
+                         (name, days, stars, desc, sort, tid))
+            flash(f"«{name}» tarifi saqlandi", "success")
+        else:
+            conn.execute("INSERT INTO tariffs (name, days, stars, description, sort) VALUES (?,?,?,?,?)",
+                         (name, days, stars, desc, sort))
+            flash(f"«{name}» tarifi qo'shildi", "success")
+    return redirect(url_for("premium"))
+
+
+@app.route("/premium/tariffs/<int:tid>/<action>", methods=["POST"])
+@login_required
+def tariff_action(tid, action):
+    with db.get_db() as conn:
+        if action == "toggle":
+            conn.execute("UPDATE tariffs SET is_active = 1 - is_active WHERE id=?", (tid,))
+        elif action == "delete":
+            conn.execute("DELETE FROM tariffs WHERE id=?", (tid,))  # to'lovlar tarixida nomi saqlanib qoladi
+            flash("Tarif o'chirildi", "success")
+        else:
+            abort(404)
+    return redirect(url_for("premium"))
+
+
+@app.route("/premium/grant", methods=["POST"])
+@login_required
+def premium_grant():
+    uid = request.form.get("user_id", "").strip()
+    days = _int("days", 1, 3650)
+    if not uid.isdigit() or not days:
+        flash("Foydalanuvchi ID va kunlar sonini to'g'ri kiriting", "error")
+        return redirect(url_for("premium"))
+    until = db.add_premium(int(uid), days, source="admin", note=f"{session.get('admin_name')} tomonidan berildi")
+    if BOT_TOKEN:
+        tg("sendMessage", chat_id=uid, parse_mode="HTML",
+           text=f"🎁 Sizga <b>{days} kunlik premium</b> berildi!\nAmal qilish muddati: {fmt_dt(until)} gacha.")
+    flash(f"{uid} ga {days} kunlik premium berildi ({fmt_dt(until)} gacha)", "success")
+    return redirect(url_for("premium"))
+
+
+@app.route("/premium/users/<int:uid>/revoke", methods=["POST"])
+@login_required
+def premium_revoke(uid):
+    db.revoke_premium(uid)
+    flash("Premium bekor qilindi", "success")
+    return redirect(request.referrer or url_for("premium"))
+
+
+@app.route("/premium/payments/<int:pid>/refund", methods=["POST"])
+@login_required
+def payment_refund(pid):
+    with db.get_db() as conn:
+        p = conn.execute("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
+    if not p or p["status"] != "paid":
+        flash("To'lov topilmadi yoki allaqachon qaytarilgan", "error")
+    elif p["source"] != "stars":
+        db.mark_refunded(pid)
+        flash("Qo'lda berilgan premium bekor qilindi", "success")
+    else:
+        r = tg("refundStarPayment", user_id=p["user_id"], telegram_payment_charge_id=p["charge_id"])
+        if r.get("ok"):
+            db.mark_refunded(pid)
+            flash(f"{p['stars']} ⭐ foydalanuvchiga qaytarildi, premium muddati qisqartirildi", "success")
+        else:
+            flash(f"Qaytarib bo'lmadi: {r.get('description')}", "error")
+    return redirect(url_for("premium"))
+
+
+@app.route("/premium/texts", methods=["POST"])
+@login_required
+def premium_texts():
+    for key in ("premium_text", "terms_text", "paysupport_text"):
+        val = request.form.get(key, "").strip()
+        if not val:
+            flash("Matnlar bo'sh bo'lmasin", "error")
+            return redirect(url_for("premium"))
+        if problems := tghtml.check(val):
+            flash("Matnda xato: " + "; ".join(problems), "error")
+            return redirect(url_for("premium"))
+    for key in ("premium_text", "terms_text", "paysupport_text"):
+        db.set_setting(key, request.form[key].strip())
+    flash("Matnlar saqlandi", "success")
+    return redirect(url_for("premium"))
 
 
 # ---------------- Tizim: kodni yangilash ----------------

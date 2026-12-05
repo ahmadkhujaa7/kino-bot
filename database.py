@@ -65,6 +65,33 @@ CREATE TABLE IF NOT EXISTS admins (
     password_hash TEXT NOT NULL
 );
 
+-- Premium tariflari (narx Telegram Stars'da)
+CREATE TABLE IF NOT EXISTS tariffs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    days        INTEGER NOT NULL,
+    stars       INTEGER NOT NULL,
+    description TEXT DEFAULT '',
+    is_active   INTEGER NOT NULL DEFAULT 1,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    tariff_id   INTEGER,
+    tariff_name TEXT,
+    days        INTEGER NOT NULL,
+    stars       INTEGER NOT NULL DEFAULT 0,
+    charge_id   TEXT UNIQUE,                  -- telegram_payment_charge_id (refund uchun)
+    source      TEXT NOT NULL DEFAULT 'stars',-- stars | admin (qo'lda berilgan)
+    status      TEXT NOT NULL DEFAULT 'paid', -- paid | refunded
+    note        TEXT,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    refunded_at TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -74,6 +101,28 @@ CREATE TABLE IF NOT EXISTS settings (
 DEFAULT_SETTINGS = {
     "welcome_text": "👋 Assalomu alaykum, <b>{name}</b>!\n\n🎬 Kino kodini yuboring — men sizga kinoni yuboraman.",
     "protect_content": "0",  # 1 bo'lsa kinoni forward/saqlab bo'lmaydi
+    "premium_text": (
+        "💎 <b>Premium obuna</b>\n\n"
+        "✅ Majburiy kanallarga obuna bo'lmasdan kino ko'rish\n"
+        "✅ Reklama xabarlarisiz\n\n"
+        "Tarifni tanlang 👇"
+    ),
+    "terms_text": (
+        "📄 <b>Foydalanish shartlari</b>\n\n"
+        "1. Premium — tanlangan muddat davomida botdagi qo'shimcha imkoniyatlardan "
+        "(majburiy obunasiz foydalanish, reklamasiz) foydalanish huquqi.\n"
+        "2. To'lov faqat Telegram Stars orqali qabul qilinadi.\n"
+        "3. Premium darhol faollashadi. Texnik muammo bo'lsa, /paysupport orqali murojaat qiling — "
+        "asosli holatlarda to'lov qaytariladi.\n"
+        "4. Telegram yordam xizmati bot orqali qilingan xaridlar bo'yicha yordam bera olmaydi. "
+        "Barcha savollar — faqat /paysupport orqali.\n"
+        "5. Shartlar o'zgartirilishi mumkin; o'zgarishlar botda e'lon qilinadi."
+    ),
+    "paysupport_text": (
+        "💬 <b>To'lov bo'yicha yordam</b>\n\n"
+        "Savol yoki muammo bo'lsa, adminga yozing: @admin\n"
+        "Murojaatda to'lov sanasi va ID'ingizni ko'rsating."
+    ),
 }
 
 
@@ -105,8 +154,17 @@ def init_db() -> None:
             if "post_link" not in _columns(db, "movies"):
                 db.execute("ALTER TABLE movies RENAME TO movies_old_v1")
         db.executescript(SCHEMA)
-        if "is_blocked" not in _columns(db, "users"):
-            db.execute("ALTER TABLE users ADD COLUMN is_blocked INTEGER NOT NULL DEFAULT 0")
+        # Yangi ustunlar (eski bazalarga qo'shiladi — faqat qo'shish, hech narsa o'chirilmaydi)
+        migrations = {
+            "users": [("is_blocked", "INTEGER NOT NULL DEFAULT 0"), ("premium_until", "TIMESTAMP"),
+                      ("premium_reminded", "INTEGER NOT NULL DEFAULT 0"), ("terms_accepted", "INTEGER NOT NULL DEFAULT 0")],
+            "broadcasts": [("skip_premium", "INTEGER NOT NULL DEFAULT 0")],
+        }
+        for table, cols in migrations.items():
+            have = _columns(db, table)
+            for name, ddl in cols:
+                if name not in have:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
         for k, v in DEFAULT_SETTINGS.items():
             db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
@@ -176,6 +234,8 @@ def stats() -> dict:
             "movies": one("SELECT COUNT(*) FROM movies"),
             "views": one("SELECT COALESCE(SUM(views),0) FROM movies"),
             "channels": one("SELECT COUNT(*) FROM channels WHERE is_active=1"),
+            "premium": one("SELECT COUNT(*) FROM users WHERE premium_until > datetime('now')"),
+            "stars": one("SELECT COALESCE(SUM(stars),0) FROM payments WHERE source='stars' AND status='paid'"),
         }
 
 
@@ -203,12 +263,19 @@ def update_broadcast(bid: int, **fields) -> None:
         db.execute(f"UPDATE broadcasts SET {cols} WHERE id=?", (*fields.values(), bid))
 
 
-def broadcast_user_ids(after_id: int, limit: int = 500) -> list[int]:
+def broadcast_user_ids(after_id: int, limit: int = 500, skip_premium: bool = False) -> list[int]:
+    extra = " AND (premium_until IS NULL OR premium_until <= datetime('now'))" if skip_premium else ""
     with get_db() as db:
         rows = db.execute(
-            "SELECT id FROM users WHERE is_blocked=0 AND id > ? ORDER BY id LIMIT ?", (after_id, limit)
+            f"SELECT id FROM users WHERE is_blocked=0 AND id > ?{extra} ORDER BY id LIMIT ?", (after_id, limit)
         ).fetchall()
     return [r[0] for r in rows]
+
+
+def broadcast_audience(skip_premium: bool = False) -> int:
+    extra = " AND (premium_until IS NULL OR premium_until <= datetime('now'))" if skip_premium else ""
+    with get_db() as db:
+        return db.execute(f"SELECT COUNT(*) FROM users WHERE is_blocked=0{extra}").fetchone()[0]
 
 
 def mark_blocked(user_id: int) -> None:
@@ -227,3 +294,90 @@ def parse_buttons(raw: str | None) -> list[list[dict]]:
         if btns:
             clean.append(btns)
     return clean
+
+
+# ---------- Premium ----------
+
+def is_premium(user_id: int) -> bool:
+    with get_db() as db:
+        return db.execute("SELECT 1 FROM users WHERE id=? AND premium_until > datetime('now')",
+                          (user_id,)).fetchone() is not None
+
+
+def premium_until(user_id: int) -> str | None:
+    with get_db() as db:
+        row = db.execute("SELECT premium_until FROM users WHERE id=? AND premium_until > datetime('now')",
+                         (user_id,)).fetchone()
+    return row[0] if row else None
+
+
+def get_tariffs(active_only: bool = True) -> list[sqlite3.Row]:
+    with get_db() as db:
+        where = "WHERE is_active=1" if active_only else ""
+        return db.execute(f"SELECT * FROM tariffs {where} ORDER BY sort, days").fetchall()
+
+
+def get_tariff(tariff_id: int):
+    with get_db() as db:
+        return db.execute("SELECT * FROM tariffs WHERE id=?", (tariff_id,)).fetchone()
+
+
+def terms_accepted(user_id: int) -> bool:
+    with get_db() as db:
+        row = db.execute("SELECT terms_accepted FROM users WHERE id=?", (user_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def accept_terms(user_id: int) -> None:
+    with get_db() as db:
+        db.execute("UPDATE users SET terms_accepted=1 WHERE id=?", (user_id,))
+
+
+def add_premium(user_id: int, days: int, *, stars: int = 0, tariff=None, charge_id: str | None = None,
+                source: str = "stars", note: str | None = None) -> str | None:
+    """To'lovni yozadi va premium muddatini uzaytiradi. Yangi tugash vaqtini qaytaradi.
+    Shu charge_id avval yozilgan bo'lsa (takroriy xabar) — None qaytaradi, muddat ikki marta qo'shilmaydi."""
+    with get_db() as db:
+        try:
+            db.execute(
+                "INSERT INTO payments (user_id, tariff_id, tariff_name, days, stars, charge_id, source, note) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (user_id, tariff["id"] if tariff else None, tariff["name"] if tariff else None,
+                 days, stars, charge_id, source, note),
+            )
+        except sqlite3.IntegrityError:
+            return None
+        db.execute("INSERT OR IGNORE INTO users (id, full_name) VALUES (?, ?)", (user_id, str(user_id)))
+        db.execute(
+            "UPDATE users SET premium_reminded=0, premium_until=datetime("
+            "CASE WHEN premium_until > datetime('now') THEN premium_until ELSE datetime('now') END, ?) WHERE id=?",
+            (f"+{int(days)} days", user_id),
+        )
+        return db.execute("SELECT premium_until FROM users WHERE id=?", (user_id,)).fetchone()[0]
+
+
+def mark_refunded(payment_id: int) -> None:
+    """To'lov qaytarilganda: holatini o'zgartiradi va shu to'lov bergan kunlarni ayiradi."""
+    with get_db() as db:
+        p = db.execute("SELECT * FROM payments WHERE id=?", (payment_id,)).fetchone()
+        if not p or p["status"] == "refunded":
+            return
+        db.execute("UPDATE payments SET status='refunded', refunded_at=CURRENT_TIMESTAMP WHERE id=?", (payment_id,))
+        db.execute("UPDATE users SET premium_until=datetime(premium_until, ?) WHERE id=? AND premium_until IS NOT NULL",
+                   (f"-{int(p['days'])} days", p["user_id"]))
+
+
+def revoke_premium(user_id: int) -> None:
+    with get_db() as db:
+        db.execute("UPDATE users SET premium_until=NULL WHERE id=?", (user_id,))
+
+
+def users_to_remind() -> list[sqlite3.Row]:
+    """Premiumi 24 soat ichida tugaydigan va hali eslatilmagan foydalanuvchilar."""
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT id, premium_until FROM users WHERE premium_reminded=0 AND is_blocked=0 "
+            "AND premium_until > datetime('now') AND premium_until <= datetime('now', '+1 day')"
+        ).fetchall()
+        db.executemany("UPDATE users SET premium_reminded=1 WHERE id=?", [(r["id"],) for r in rows])
+    return rows

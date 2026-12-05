@@ -5,7 +5,7 @@
 <div class="topbar">
   <div>
     <h1>Xabar #{{ b.id }} {% if b.is_test %}<span class="badge b-test" style="vertical-align:middle">Test</span>{% endif %}</h1>
-    <p>{{ b.created_at|dt }} da yaratilgan</p>
+    <p>{{ b.created_at|dt }} da yaratilgan{% if b.skip_premium %} · premium foydalanuvchilarga yuborilmaydi{% endif %}</p>
   </div>
   <a class="btn ghost" href="{{ url_for('broadcasts') }}">← Xabarlar</a>
 </div>

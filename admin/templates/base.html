@@ -36,6 +36,7 @@
       <div class="nav-label">Auditoriya</div>
       <a href="{{ url_for('broadcasts') }}" class="{{ 'active' if ep.startswith('broadcast') }}">{{ icon('mega') }} Reklama va xabarlar</a>
       <a href="{{ url_for('channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
+      <a href="{{ url_for('premium') }}" class="{{ 'active' if ep.startswith('premium') or ep.startswith('tariff') or ep.startswith('payment') }}">{{ icon('star') }} Premium</a>
       <div class="nav-label">Tizim</div>
       <a href="{{ url_for('settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ icon('sliders') }} Sozlamalar</a>
       <a href="{{ url_for('system') }}" class="{{ 'active' if ep.startswith('system') }}">{{ icon('refresh') }} Yangilanish</a>

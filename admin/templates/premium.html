@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Premium{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Premium</h1><p>Telegram Stars orqali pullik obuna: majburiy obunasiz va reklamasiz foydalanish</p></div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="ic c1">{{ icon('star') }}</div><div><div class="n">{{ s.premium|num }}</div><div class="l">Faol premium</div></div></div>
+  <div class="stat"><div class="ic c4">{{ icon('trend') }}</div><div><div class="n">{{ month|num }} ⭐</div><div class="l">Oxirgi 30 kun</div></div></div>
+  <div class="stat"><div class="ic c2">{{ icon('check') }}</div><div><div class="n">{{ s.stars|num }} ⭐</div><div class="l">Jami tushum</div></div></div>
+  {% if balance is not none %}
+  <div class="stat"><div class="ic c5">{{ icon('shield') }}</div><div><div class="n">{{ balance|num }} ⭐</div><div class="l">Bot balansi</div></div></div>
+  {% endif %}
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('star') }} Tariflar</h2><span class="muted">{{ tariffs|length }} ta</span></div>
+      {% if tariffs %}
+      <ul class="list">
+        {% for t in tariffs %}
+        <li style="align-items:flex-start">
+          <div class="avatar" style="width:40px;height:40px;background:linear-gradient(135deg,#fbbf24,#f59e0b);{{ '' if t.is_active else 'filter:grayscale(1);opacity:.5' }}">⭐</div>
+          <div class="grow">
+            <div class="row" style="gap:8px"><b>{{ t.name }}</b>
+              <span class="badge {{ 'b-ok' if t.is_active else 'b-off' }}">{{ 'Sotuvda' if t.is_active else "O'chiq" }}</span></div>
+            <small>{{ t.days }} kun · <b>{{ t.stars|num }} ⭐</b> · {{ t.sold }} marta sotilgan{% if t.description %} · {{ t.description }}{% endif %}</small>
+            <details style="margin-top:8px">
+              <summary class="muted" style="font-size:13px">{{ icon('edit') }} Tahrirlash</summary>
+              <form method="post" action="{{ url_for('tariff_save') }}" style="margin-top:10px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="id" value="{{ t.id }}">
+                {% set t_ = t %}{% include "_tariff_fields.html" %}
+                <button class="btn sm">Saqlash</button>
+              </form>
+            </details>
+          </div>
+          <div class="row" style="gap:6px;flex-wrap:nowrap">
+            <form method="post" action="{{ url_for('tariff_action', tid=t.id, action='toggle') }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn sm {{ 'ghost' if t.is_active else 'success' }}">{{ "To'xtatish" if t.is_active else 'Sotuvga' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('tariff_action', tid=t.id, action='delete') }}" class="inline" data-confirm="«{{ t.name }}» tarifi o'chirilsinmi?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty"><div class="big">⭐</div>Hali tarif yo'q. Yonidagi formadan birinchisini qo'shing — shundan keyin botda «💎 Premium» tugmasi paydo bo'ladi.</div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('users') }} Premium foydalanuvchilar</h2>
+        <form method="get" class="search" style="max-width:260px;flex:0 1 260px">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="ID, @username yoki ism"></form>
+      </div>
+      {% if users %}
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Foydalanuvchi</th><th>Tugaydi</th><th></th></tr></thead>
+        <tbody>
+        {% for u in users %}
+        <tr>
+          <td class="title-cell"><b>{{ u.full_name }}</b><small>{% if u.username %}@{{ u.username }} · {% endif %}<code>{{ u.id }}</code></small></td>
+          <td>{{ u.premium_until|dt }}</td>
+          <td class="actions">
+            <form method="post" action="{{ url_for('premium_revoke', uid=u.id) }}" class="inline" data-confirm="{{ u.full_name }} premiumi bekor qilinsinmi? (Stars qaytarilmaydi)">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn sm ghost">Bekor qilish</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty"><div class="big">💎</div>{{ 'Topilmadi' if q else "Hozircha premium foydalanuvchi yo'q" }}</div>{% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('clock') }} To'lovlar</h2><span class="muted">oxirgi 50 ta</span></div>
+      {% if payments %}
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Sana</th><th>Foydalanuvchi</th><th>Tarif</th><th>Summa</th><th></th></tr></thead>
+        <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="muted">{{ p.created_at|dt('%d.%m %H:%M') }}</td>
+          <td class="title-cell"><b>{{ p.full_name or p.user_id }}</b><small><code>{{ p.user_id }}</code></small></td>
+          <td>{{ p.tariff_name or (p.days ~ ' kun') }}{% if p.source == 'admin' %} <span class="badge b-test">Sovg'a</span>{% endif %}</td>
+          <td>{% if p.source == 'stars' %}<b>{{ p.stars|num }} ⭐</b>{% else %}—{% endif %}</td>
+          <td class="actions">
+            {% if p.status == 'refunded' %}<span class="badge b-off">Qaytarilgan</span>
+            {% else %}
+            <form method="post" action="{{ url_for('payment_refund', pid=p.id) }}" class="inline"
+                  data-confirm="{{ ('%s ⭐ foydalanuvchiga qaytarilsinmi? Premium muddati %s kunga qisqaradi.'|format(p.stars, p.days)) if p.source == 'stars' else 'Sovg‘a premium bekor qilinsinmi?' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn sm ghost">{{ 'Qaytarish' if p.source == 'stars' else 'Bekor' }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty"><div class="big">🧾</div>Hali to'lov yo'q</div>{% endif %}
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2 style="margin-bottom:14px">{{ icon('plus') }} Yangi tarif</h2>
+      <form method="post" action="{{ url_for('tariff_save') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set t_ = {'name': '', 'days': 30, 'stars': '', 'description': '', 'sort': 0} %}{% include "_tariff_fields.html" %}
+        <button class="btn block">{{ icon('plus') }} Qo'shish</button>
+      </form>
+      <p class="hint" style="margin-top:12px">💡 Masalan: 1 hafta — 30 ⭐, 1 oy — 100 ⭐, 3 oy — 250 ⭐. Uzoq muddatli tarifni arzonroq qilish sotuvni oshiradi.</p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:14px">{{ icon('gift') }} Premium sovg'a qilish</h2>
+      <form method="post" action="{{ url_for('premium_grant') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label for="g-uid">Telegram ID</label><input type="text" id="g-uid" name="user_id" inputmode="numeric" placeholder="123456789" required></div>
+        <div class="field"><label for="g-days">Necha kun</label><input type="text" id="g-days" name="days" inputmode="numeric" value="30" required></div>
+        <button class="btn ghost block">{{ icon('gift') }} Berish</button>
+      </form>
+      <p class="hint" style="margin-top:12px">Foydalanuvchi ID'si /paysupport xabarida va to'lovlar ro'yxatida ko'rinadi.</p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:14px">{{ icon('pen') }} Bot matnlari</h2>
+      <form method="post" action="{{ url_for('premium_texts') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label for="pt">/premium xabari</label><textarea id="pt" name="premium_text" rows="5">{{ texts.premium_text }}</textarea></div>
+        <div class="field"><label for="tt">/terms — foydalanish shartlari</label><textarea id="tt" name="terms_text" rows="7">{{ texts.terms_text }}</textarea>
+          <div class="hint">Telegram talabi: xariddan oldin foydalanuvchi shartlarga rozi bo'ladi (bot buni birinchi xaridda so'raydi).</div></div>
+        <div class="field"><label for="ps">/paysupport — to'lov yordami</label><textarea id="ps" name="paysupport_text" rows="4">{{ texts.paysupport_text }}</textarea>
+          <div class="hint">⚠️ <code>@admin</code> o'rniga o'zingizning Telegram username'ingizni yozing.</div></div>
+        <button class="btn block">{{ icon('check') }} Saqlash</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

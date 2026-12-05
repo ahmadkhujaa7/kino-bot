@@ -44,6 +44,17 @@ def t_db():
     database.generate_code()
 
 
+def t_premium():
+    import database
+    with database.get_db() as conn:
+        uid = 999_000_000_001  # sinov foydalanuvchisi (faqat baza nusxasida)
+        conn.execute("DELETE FROM users WHERE id=?", (uid,))
+        conn.execute("DELETE FROM payments WHERE user_id=?", (uid,))
+    assert database.add_premium(uid, 3, source="admin") and database.is_premium(uid)
+    database.broadcast_audience(skip_premium=True)
+    database.get_tariffs(active_only=False)
+
+
 def t_bot_import():
     import bot  # noqa: F401  (aiogram o'rnatilgan va kod import bo'ladi)
 
@@ -57,7 +68,8 @@ def t_panel():
         admin_id = conn.execute("SELECT id FROM admins LIMIT 1").fetchone()[0]
     with c.session_transaction() as s:
         s["admin_id"], s["admin_name"] = admin_id, "selftest"
-    for url in ["/", "/movies", "/movies/add", "/broadcasts", "/broadcasts/new", "/channels", "/settings", "/system"]:
+    for url in ["/", "/movies", "/movies/add", "/broadcasts", "/broadcasts/new", "/channels", "/settings", "/system",
+                "/premium"]:
         code = c.get(url).status_code
         assert code == 200, f"{url} → HTTP {code}"
 
@@ -66,6 +78,7 @@ if __name__ == "__main__":
     print("Selftest:")
     check("Sintaksis", t_compile)
     check("Baza va migratsiyalar", t_db)
+    check("Premium", t_premium)
     check("Bot kodi", t_bot_import)
     check("Admin panel sahifalari", t_panel)
     print("OK")

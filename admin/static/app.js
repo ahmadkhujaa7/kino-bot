@@ -200,6 +200,16 @@
       }
       renderPreview();
     }
+    // Auditoriya soni (premiumlarsiz / hammasi)
+    const skip = $("[data-skip-premium]"), sendBtn = $("[data-aud-all]");
+    function aud() {
+      const n = skip && skip.checked ? sendBtn.dataset.audNp : sendBtn.dataset.audAll;
+      const f = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+      $("#aud").textContent = f;
+      sendBtn.dataset.confirmBtn = `Xabar ${f} ta foydalanuvchiga yuborilsinmi?`;
+    }
+    skip && skip.addEventListener("change", aud);
+    aud();
     drawBuilder();
     render();
   };
