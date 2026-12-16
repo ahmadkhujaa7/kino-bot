@@ -22,7 +22,7 @@
       <ul class="list">
         {% for t in tariffs %}
         <li style="align-items:flex-start">
-          <div class="avatar" style="width:40px;height:40px;background:linear-gradient(135deg,#fbbf24,#f59e0b);{{ '' if t.is_active else 'filter:grayscale(1);opacity:.5' }}">⭐</div>
+          <div class="pkg-ico {{ '' if t.is_active else 'off' }}">⭐</div>
           <div class="grow">
             <div class="row" style="gap:8px"><b>{{ t.name }}</b>
               <span class="badge {{ 'b-ok' if t.is_active else 'b-off' }}">{{ 'Sotuvda' if t.is_active else "O'chiq" }}</span></div>

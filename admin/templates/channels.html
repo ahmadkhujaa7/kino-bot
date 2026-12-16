@@ -22,7 +22,7 @@
           <div class="row" style="gap:14px;margin-top:6px;font-size:13px">
             <span>📨 <b>{{ c.req_total|num }}</b> zayavka</span>
             <span class="muted">bugun +{{ c.req_today|num }}</span>
-            <a href="{{ url_for('b.channel_stats', cid=c.id) }}">{{ icon('trend') }} Statistika va havolalar →</a>
+            <a href="{{ url_for('b.channel_stats', cid=c.id) }}">{{ icon('trend') }} Statistika va havolalar</a>
           </div>
           {% endif %}
           <details style="margin-top:8px">

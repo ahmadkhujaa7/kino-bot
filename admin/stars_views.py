@@ -8,7 +8,12 @@ from flask import Response, abort, flash, g, redirect, render_template, request,
 import config
 import database as db
 import stars_db as st
-from app import bp, fmt_num, login_required, tg, tghtml
+from app import app, bp, fmt_num, login_required, tg, tghtml
+
+
+@app.template_filter("order_title")
+def _order_title(o):
+    return st.order_title(o)
 
 ORDER_TABS = {"pending": "Kutilmoqda", "done": "Bajarilgan", "cancelled": "Bekor qilingan"}
 TOPUP_TABS = {"pending": "Tekshirish kerak", "approved": "Tasdiqlangan", "rejected": "Rad etilgan", "new": "To'lanmagan"}
@@ -68,7 +73,7 @@ def st_order_done(oid):
     if not o:
         flash("Buyurtma topilmadi yoki allaqachon yopilgan", "error")
     else:
-        notify(o["user_id"], f"✅ <b>Buyurtma #{oid} bajarildi!</b>\n\n⭐ {money(o['stars'])} Stars "
+        notify(o["user_id"], f"✅ <b>Buyurtma #{oid} bajarildi!</b>\n\n{st.order_title(o)} "
                              f"@{html.escape(o['recipient'])} akkauntiga yuborildi. Xaridingiz uchun rahmat! 🙏")
         flash(f"#{oid} bajarildi — mijozga xabar yuborildi", "success")
     return redirect(request.referrer or url_for("b.st_orders"))
@@ -132,9 +137,12 @@ def st_topup_approve(tid):
     if not t:
         flash("To'lov topilmadi yoki allaqachon ko'rib chiqilgan", "error")
     else:
-        notify(t["user_id"], f"✅ <b>Hisobingiz {money(t['amount'])} so'mga to'ldirildi!</b>\n\n"
-                             f"💰 Balans: {money(st.balance(t['user_id']))} so'm\n\nEndi «⭐ Stars sotib olish» ni bosing.")
-        flash(f"#{tid} tasdiqlandi — {money(t['amount'])} so'm balansga qo'shildi", "success")
+        msgs = st.after_topup(t)  # mijozga, referal do'stga; kutilgan buyurtma avtomatik yaratilsa — adminlarga
+        for chat_id, text in msgs:
+            notify(chat_id, text)
+        auto = any("avtomatik yaratildi" in m[1] for m in msgs)
+        flash(f"#{tid} tasdiqlandi — {money(t['amount'])} so'm balansga qo'shildi"
+              + (". Mijozning kutilgan buyurtmasi avtomatik yaratildi" if auto else ""), "success")
     return redirect(request.referrer or url_for("b.st_topups"))
 
 
@@ -179,7 +187,10 @@ def st_customer(uid):
         log = conn.execute("SELECT * FROM st_balance_log WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)).fetchall()
         orders = conn.execute("SELECT * FROM st_orders WHERE user_id=? ORDER BY id DESC LIMIT 30", (uid,)).fetchall()
         topups = conn.execute("SELECT * FROM st_topups WHERE user_id=? ORDER BY id DESC LIMIT 30", (uid,)).fetchall()
-    return render_template("st_customer.html", u=u, log=log, orders=orders, topups=topups, methods=METHODS)
+        referrer = conn.execute("SELECT id, full_name, username FROM users WHERE id=?",
+                                (u["referred_by"],)).fetchone() if u["referred_by"] else None
+    return render_template("st_customer.html", u=u, log=log, orders=orders, topups=topups, methods=METHODS,
+                           referrer=referrer, ref=st.referral_stats(uid))
 
 
 @bp.route("/customers/<int:uid>/adjust", methods=["POST"])
@@ -205,7 +216,7 @@ def st_customer_adjust(uid):
 
 # ---------------- Do'kon sozlamalari ----------------
 
-SETTINGS_INT = ("st_price_per_star", "st_min_stars", "st_max_stars", "st_min_topup")
+SETTINGS_INT = ("st_price_per_star", "st_min_stars", "st_max_stars", "st_min_topup", "st_cost_per_star")
 SETTINGS_TEXT = ("st_card_number", "st_card_owner", "click_service_id", "click_merchant_id", "click_secret_key",
                  "payme_merchant_id", "payme_key")
 SETTINGS_FLAGS = ("click_enabled", "payme_enabled", "payme_test")
@@ -216,20 +227,26 @@ SETTINGS_FLAGS = ("click_enabled", "payme_enabled", "payme_test")
 def st_shop():
     if request.method == "POST":
         form = request.form
+        ints = {}
         for k in SETTINGS_INT:
-            v = form.get(k, "").replace(" ", "")
+            if k not in form:
+                continue  # formada yo'q maydon — eski qiymati qoladi
+            v = form.get(k, "").replace(" ", "") or "0"
             if not v.isdigit():
                 flash("Narx va chegaralar faqat raqam bo'lsin", "error")
                 return redirect(url_for("b.st_shop"))
-        if int(form["st_min_stars"].replace(" ", "")) > int(form["st_max_stars"].replace(" ", "")):
+            ints[k] = int(v)
+        lo = ints.get("st_min_stars", st.int_setting("st_min_stars"))
+        hi = ints.get("st_max_stars", st.int_setting("st_max_stars"))
+        if lo > hi:
             flash("Minimal miqdor maksimaldan katta bo'lmasin", "error")
             return redirect(url_for("b.st_shop"))
         support = form.get("st_support_text", "").strip()
         if problems := tghtml.check(support):
             flash("Yordam matnida xato: " + "; ".join(problems), "error")
             return redirect(url_for("b.st_shop"))
-        for k in SETTINGS_INT:
-            db.set_setting(k, str(int(form[k].replace(" ", ""))))
+        for k, v in ints.items():
+            db.set_setting(k, str(v))
         for k in SETTINGS_TEXT:
             if k in ("click_secret_key", "payme_key") and not form.get(k):
                 continue  # maxfiy kalit bo'sh qoldirilsa — eskisi saqlanadi
@@ -247,7 +264,7 @@ def st_shop():
         "click_complete": f"{base}{url_for('click_complete', bot_id=g.bot_id)}",
     }
     return render_template("st_shop.html", cfg=cfg, packages=st.packages(active_only=False), hooks=hooks,
-                           has_public=bool(config.PUBLIC_URL))
+                           plans=st.premium_plans(active_only=False), has_public=bool(config.PUBLIC_URL))
 
 
 @bp.route("/shop/packages", methods=["POST"])
@@ -281,3 +298,100 @@ def st_package_action(pid, action):
         else:
             abort(404)
     return redirect(url_for("b.st_shop"))
+
+
+# ---------------- Telegram Premium tariflari ----------------
+
+@bp.route("/shop/premium", methods=["POST"])
+@login_required
+def st_premium_save():
+    pid = request.form.get("id", type=int)
+    months = request.form.get("months", type=int)
+    price = request.form.get("price", type=int)
+    cost = request.form.get("cost", 0, type=int) or 0
+    if months not in (3, 6, 12) or not price or price < 1 or cost < 0:
+        flash("Muddat 3, 6 yoki 12 oy, narx musbat son bo'lsin", "error")
+        return redirect(url_for("b.st_shop"))
+    with db.get_db() as conn:
+        if pid:
+            conn.execute("UPDATE st_premium SET months=?, price=?, cost=? WHERE id=?", (months, price, cost, pid))
+        else:
+            conn.execute("INSERT INTO st_premium (months, price, cost, sort) VALUES (?,?,?,?)", (months, price, cost, months))
+    flash(f"Premium {months} oy — {money(price)} so'm saqlandi", "success")
+    return redirect(url_for("b.st_shop"))
+
+
+@bp.route("/shop/premium/<int:pid>/<action>", methods=["POST"])
+@login_required
+def st_premium_action(pid, action):
+    with db.get_db() as conn:
+        if action == "toggle":
+            conn.execute("UPDATE st_premium SET is_active = 1 - is_active WHERE id=?", (pid,))
+        elif action == "delete":
+            conn.execute("DELETE FROM st_premium WHERE id=?", (pid,))
+            flash("Premium tarifi o'chirildi", "success")
+        else:
+            abort(404)
+    return redirect(url_for("b.st_shop"))
+
+
+# ---------------- Referal va promokodlar ----------------
+
+@bp.route("/growth", methods=["GET", "POST"])
+@login_required
+def st_growth():
+    if request.method == "POST":
+        pct = request.form.get("st_ref_percent", "").strip()
+        if not pct.isdigit() or int(pct) > 50:
+            flash("Referal foizi 0 dan 50 gacha bo'lsin", "error")
+        else:
+            db.set_setting("st_ref_percent", str(int(pct)))
+            flash("Referal sozlamasi saqlandi" if int(pct) else "Referal dasturi o'chirildi", "success")
+        return redirect(url_for("b.st_growth"))
+    with db.get_db() as conn:
+        ref_total = conn.execute("SELECT COUNT(*) FROM users WHERE referred_by IS NOT NULL").fetchone()[0]
+        ref_paid = conn.execute("SELECT COALESCE(SUM(delta),0) FROM st_balance_log WHERE reason='referral'").fetchone()[0]
+        promo_paid = conn.execute("SELECT COALESCE(SUM(delta),0) FROM st_balance_log WHERE reason='promo'").fetchone()[0]
+        discounts = conn.execute("SELECT COALESCE(SUM(discount),0) FROM st_orders WHERE status!='cancelled'").fetchone()[0]
+    return render_template("st_growth.html", pct=st.int_setting("st_ref_percent"), top=st.top_referrers(),
+                           promos=st.promos(), ref_total=ref_total, ref_paid=ref_paid, promo_paid=promo_paid,
+                           discounts=discounts)
+
+
+@bp.route("/growth/promos", methods=["POST"])
+@login_required
+def st_promo_add():
+    code = request.form.get("code", "").strip().upper()
+    kind = request.form.get("kind")
+    value = request.form.get("value", type=int)
+    max_uses = request.form.get("max_uses", 0, type=int) or 0
+    days = request.form.get("days", 0, type=int) or 0
+    if not code or not code.replace("_", "").isalnum() or len(code) > 32:
+        flash("Kod faqat harf, raqam va _ dan iborat bo'lsin (32 belgigacha)", "error")
+    elif kind not in ("bonus", "discount") or not value or value < 1 or (kind == "discount" and value > 90):
+        flash("Qiymatni to'g'ri kiriting: bonus — so'm, chegirma — 1–90 %", "error")
+    elif st.get_promo(code):
+        flash(f"«{code}» kodi allaqachon bor", "error")
+    else:
+        with db.get_db() as conn:
+            expires = conn.execute("SELECT datetime('now', ?)", (f"+{days} days",)).fetchone()[0] if days > 0 else None
+            conn.execute("INSERT INTO st_promos (code, kind, value, max_uses, expires_at) VALUES (?,?,?,?,?)",
+                         (code, kind, value, max_uses, expires))
+        flash(f"«{code}» promokodi yaratildi", "success")
+    return redirect(url_for("b.st_growth"))
+
+
+@bp.route("/growth/promos/<int:pid>/<action>", methods=["POST"])
+@login_required
+def st_promo_action(pid, action):
+    with db.get_db() as conn:
+        if action == "toggle":
+            conn.execute("UPDATE st_promos SET is_active = 1 - is_active WHERE id=?", (pid,))
+        elif action == "delete":
+            conn.execute("DELETE FROM st_promos WHERE id=?", (pid,))
+            conn.execute("DELETE FROM st_promo_uses WHERE promo_id=?", (pid,))
+            conn.execute("UPDATE users SET promo_pending=NULL WHERE promo_pending=?", (pid,))
+            flash("Promokod o'chirildi", "success")
+        else:
+            abort(404)
+    return redirect(url_for("b.st_growth"))

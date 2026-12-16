@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Statistika{% endblock %}
+{% block title %}Umumiy holat{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Statistika</h1><p>Bot faoliyati bir qarashda</p></div>
+  <div><h1>{{ cur_bot.title }}</h1><p>Kino bot: foydalanuvchilar, kinolar va xabarlar</p></div>
   <div class="row">
     <a class="btn ghost" href="{{ url_for('b.broadcast_new') }}">{{ icon('mega') }} Xabar yuborish</a>
     <a class="btn" href="{{ url_for('b.movie_add') }}">{{ icon('plus') }} Kino qo'shish</a>
@@ -49,7 +49,7 @@
 
 <div class="grid g2">
   <div class="card">
-    <div class="card-head"><h2>🔥 Eng ko'p ko'rilgan</h2><a href="{{ url_for('b.movies') }}" class="muted">Barchasi →</a></div>
+    <div class="card-head"><h2>🔥 Eng ko'p ko'rilgan</h2><a href="{{ url_for('b.movies') }}" class="muted">Barchasi</a></div>
     {% if top %}
     <ul class="list">
       {% for m in top %}
@@ -59,7 +59,7 @@
     {% else %}<div class="empty"><div class="big">🎬</div>Hali kino yo'q. <a href="{{ url_for('b.movie_add') }}">Birinchisini qo'shing</a></div>{% endif %}
   </div>
   <div class="card">
-    <div class="card-head"><h2>📣 Oxirgi xabarlar</h2><a href="{{ url_for('b.broadcasts') }}" class="muted">Barchasi →</a></div>
+    <div class="card-head"><h2>📣 Oxirgi xabarlar</h2><a href="{{ url_for('b.broadcasts') }}" class="muted">Barchasi</a></div>
     {% if recent_bc %}
     <ul class="list">
       {% for b in recent_bc %}

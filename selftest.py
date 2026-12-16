@@ -122,7 +122,7 @@ def t_panel():
         if b["type"] == "kino":
             pages += [f"{base}/movies", f"{base}/movies/add", f"{base}/premium"]
         elif b["type"] == "stars":
-            pages += [f"{base}/orders", f"{base}/topups", f"{base}/customers", f"{base}/shop"]
+            pages += [f"{base}/orders", f"{base}/topups", f"{base}/customers", f"{base}/shop", f"{base}/growth"]
     for url in pages:
         code = c.get(url).status_code
         assert code == 200, f"{url} → HTTP {code}"

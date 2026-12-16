@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Referal va promokod{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Referal va promokod</h1><p>Mijozlar do'stlarini olib kelsin, promokodlar bilan aksiya qiling.</p></div></div>
+
+<div class="stats">
+  <div class="stat"><div class="ic c1">{{ icon('users') }}</div><div><div class="n">{{ ref_total|num }}</div><div class="l">Taklif orqali kelganlar</div></div></div>
+  <div class="stat"><div class="ic c4">{{ icon('wallet') }}</div><div><div class="n">{{ ref_paid|num }}</div><div class="l">Referal bonuslar, so'm</div></div></div>
+  <div class="stat"><div class="ic c5">{{ icon('gift2') }}</div><div><div class="n">{{ promo_paid|num }}</div><div class="l">Promokod bonuslari, so'm</div></div></div>
+  <div class="stat"><div class="ic c3">{{ icon('percent') }}</div><div><div class="n">{{ discounts|num }}</div><div class="l">Berilgan chegirmalar, so'm</div></div></div>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('gift2') }} Promokodlar</h2><span class="muted">{{ promos|length }} ta</span></div>
+      {% if promos %}
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Kod</th><th>Nima beradi</th><th>Ishlatilgan</th><th class="hide-m">Muddati</th><th></th></tr></thead>
+        <tbody>
+        {% for p in promos %}
+        <tr>
+          <td><span class="chip">{{ p.code }}</span>{% if not p.is_active %} <span class="badge b-off">o'chiq</span>{% endif %}</td>
+          <td class="nowrap">{% if p.kind == 'bonus' %}<b class="gold-ink">+{{ p.value|num }} so'm</b> <span class="muted">balansga</span>{% else %}<b>{{ p.value }}%</b> <span class="muted">chegirma</span>{% endif %}</td>
+          <td class="nowrap">{{ p.used }}{% if p.max_uses %} / {{ p.max_uses }}{% endif %}</td>
+          <td class="hide-m muted">{{ p.expires_at|dt('%d.%m.%Y') if p.expires_at else 'cheklanmagan' }}</td>
+          <td class="actions">
+            <button type="button" class="btn-icon" title="Nusxalash" data-copy="{{ p.code }}">{{ icon('copy') }}</button>
+            <form method="post" action="{{ url_for('b.st_promo_action', pid=p.id, action='toggle') }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn sm ghost">{{ "O'chirish" if p.is_active else 'Yoqish' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('b.st_promo_action', pid=p.id, action='delete') }}" class="inline" data-confirm="«{{ p.code }}» butunlay o'chirilsinmi?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn-icon red" aria-label="O'chirish">{{ icon('trash') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty"><div class="big">🎁</div>Promokod yarating va uni kanalingizda e'lon qiling.</div>{% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('users') }} Eng faol taklif qiluvchilar</h2></div>
+      {% if top %}
+      <ul class="list">
+        {% for r in top %}
+        <li>
+          <div class="avatar" style="width:34px;height:34px;font-size:13px">{{ (r.full_name or '?')[:1]|upper }}</div>
+          <div class="grow"><a href="{{ url_for('b.st_customer', uid=r.id) }}"><b>{{ r.full_name }}</b></a><small>{% if r.username %}@{{ r.username }}{% else %}ID {{ r.id }}{% endif %}</small></div>
+          <span><b>{{ r.invited }}</b> <span class="muted">do'st</span></span>
+          <span class="gold-ink"><b>{{ r.earned|num }}</b> so'm</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted" style="margin:0">Hali hech kim do'st taklif qilmagan.</p>{% endif %}
+    </div>
+  </div>
+
+  <div>
+    <form method="post" class="card">
+      <h2 style="margin-bottom:12px">{{ icon('percent') }} Referal dasturi</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="pct">Taklif qilgan do'stga bonus (%)</label>
+        <input type="text" id="pct" name="st_ref_percent" value="{{ pct }}" inputmode="numeric">
+        <div class="hint">Do'st har safar balansini to'ldirganda, shu foiz taklif qilganning balansiga tushadi. 0 — dastur o'chiq va botda «Do'stlarni taklif qilish» tugmasi ko'rinmaydi.</div>
+      </div>
+      <button class="btn block">Saqlash</button>
+    </form>
+
+    <form method="post" action="{{ url_for('b.st_promo_add') }}" class="card">
+      <h2 style="margin-bottom:12px">{{ icon('plus') }} Yangi promokod</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="pc">Kod</label><input type="text" id="pc" name="code" placeholder="YANGIYIL" maxlength="32" required style="text-transform:uppercase"></div>
+      <div class="type-pick">
+        <label><input type="radio" name="kind" value="bonus" checked><span class="e">🎁</span>Bonus<small>Balansga so'm qo'shadi</small></label>
+        <label><input type="radio" name="kind" value="discount"><span class="e">🏷️</span>Chegirma<small>Keyingi buyurtmaga %</small></label>
+      </div>
+      <div class="field"><label for="pv">Qiymati</label><input type="text" id="pv" name="value" inputmode="numeric" placeholder="Bonus: 5000 so'm, chegirma: 10 (%)" required></div>
+      <div class="split">
+        <div class="field"><label for="pm">Necha marta</label><input type="text" id="pm" name="max_uses" inputmode="numeric" placeholder="0 — cheksiz"></div>
+        <div class="field"><label for="pd">Necha kun amal qiladi</label><input type="text" id="pd" name="days" inputmode="numeric" placeholder="0 — muddatsiz"></div>
+      </div>
+      <p class="hint" style="margin-top:-6px">Har bir mijoz kodni bir marta ishlata oladi.</p>
+      <button class="btn block">{{ icon('plus') }} Yaratish</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -184,6 +184,37 @@ CREATE TABLE IF NOT EXISTS st_topups (
 CREATE INDEX IF NOT EXISTS idx_st_topups_status ON st_topups (status, id);
 CREATE INDEX IF NOT EXISTS idx_st_topups_ext ON st_topups (method, ext_id);
 
+-- Telegram Premium tariflari (admin qo'lda sovg'a qiladi)
+CREATE TABLE IF NOT EXISTS st_premium (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    months     INTEGER NOT NULL,              -- 3 | 6 | 12
+    price      INTEGER NOT NULL,              -- so'm
+    cost       INTEGER NOT NULL DEFAULT 0,    -- tannarx (foyda hisobi uchun)
+    is_active  INTEGER NOT NULL DEFAULT 1,
+    sort       INTEGER NOT NULL DEFAULT 0
+);
+
+-- Promokodlar: bonus (balansga so'm) yoki chegirma (keyingi buyurtmaga %)
+CREATE TABLE IF NOT EXISTS st_promos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    kind       TEXT NOT NULL,                 -- bonus | discount
+    value      INTEGER NOT NULL,              -- bonus: so'm, discount: foiz
+    max_uses   INTEGER NOT NULL DEFAULT 0,    -- 0 — cheklanmagan
+    used       INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMP,
+    is_active  INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS st_promo_uses (
+    promo_id   INTEGER NOT NULL,
+    user_id    INTEGER NOT NULL,
+    order_id   INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (promo_id, user_id)
+);
+
 -- Balans o'zgarishlari tarixi (har bir so'm qayerdan kelib, qayerga ketgani)
 CREATE TABLE IF NOT EXISTS st_balance_log (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -270,9 +301,13 @@ def _init_db() -> None:
         migrations = {
             "users": [("is_blocked", "INTEGER NOT NULL DEFAULT 0"), ("premium_until", "TIMESTAMP"), ("last_code", "TEXT"),
                       ("balance", "INTEGER NOT NULL DEFAULT 0"), ("state", "TEXT"), ("state_data", "TEXT"),
+                      ("referred_by", "INTEGER"), ("pending_order", "TEXT"), ("promo_pending", "INTEGER"),
                       ("premium_reminded", "INTEGER NOT NULL DEFAULT 0"), ("terms_accepted", "INTEGER NOT NULL DEFAULT 0")],
             "broadcasts": [("skip_premium", "INTEGER NOT NULL DEFAULT 0")],
             "channels": [("join_request", "INTEGER NOT NULL DEFAULT 0")],
+            "st_orders": [("product", "TEXT NOT NULL DEFAULT 'stars'"), ("months", "INTEGER"),
+                          ("cost", "INTEGER NOT NULL DEFAULT 0"), ("discount", "INTEGER NOT NULL DEFAULT 0"),
+                          ("promo_id", "INTEGER")],
         }
         for table, cols in migrations.items():
             have = _columns(db, table)

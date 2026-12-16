@@ -24,7 +24,7 @@
           {% elif t.ext_id %}<code style="font-size:11px">{{ t.ext_id[:14] }}</code>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td><b>{{ t.amount|num }} so'm</b></td>
       <td class="hide-m title-cell"><a href="{{ url_for('b.st_customer', uid=t.user_id) }}"><b>{{ t.full_name or t.user_id }}</b></a><small>{% if t.username %}@{{ t.username }} · {% endif %}balans {{ (t.balance or 0)|num }}</small></td>
-      <td class="hide-m muted">{{ t.created_at|dt('%d.%m %H:%M') }}{% if t.processed_at %}<br><small>→ {{ t.processed_at|dt('%d.%m %H:%M') }} · {{ t.processed_by }}</small>{% endif %}</td>
+      <td class="hide-m muted">{{ t.created_at|dt('%d.%m %H:%M') }}{% if t.processed_at %}<br><small>ko'rildi {{ t.processed_at|dt('%d.%m %H:%M') }}, {{ t.processed_by }}</small>{% endif %}</td>
       <td class="actions">
         {% if t.status == 'pending' %}
         <form method="post" action="{{ url_for('b.st_topup_approve', tid=t.id) }}" class="inline-form" data-confirm="Balansga qo'shilsinmi?">

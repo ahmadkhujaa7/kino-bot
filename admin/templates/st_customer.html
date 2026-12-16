@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ u.full_name }}{% endblock %}
 {% block content %}
-{% set reasons = {'topup': "To'ldirish", 'order': 'Buyurtma', 'refund': 'Qaytarish', 'admin': "Admin o'zgartirdi"} %}
+{% set reasons = {'topup': "To'ldirish", 'order': 'Buyurtma', 'refund': 'Qaytarish', 'admin': "Admin o'zgartirdi", 'referral': 'Referal bonus', 'promo': 'Promokod'} %}
 <div class="topbar">
   <div><h1>{{ u.full_name }}</h1><p>{% if u.username %}@{{ u.username }} · {% endif %}ID <code>{{ u.id }}</code> · {{ u.joined_at|dt('%d.%m.%Y') }} dan beri</p></div>
   <a class="btn ghost" href="{{ url_for('b.st_customers') }}">← Mijozlar</a>
@@ -12,7 +12,9 @@
     <div class="stats">
       <div class="stat"><div class="ic c2">{{ icon('shield') }}</div><div><div class="n">{{ u.balance|num }}</div><div class="l">Balans, so'm</div></div></div>
       <div class="stat"><div class="ic c4">{{ icon('star') }}</div><div><div class="n">{{ orders|selectattr('status', 'equalto', 'done')|sum(attribute='stars')|num }}</div><div class="l">Sotib olingan Stars</div></div></div>
+      <div class="stat"><div class="ic c5">{{ icon('users') }}</div><div><div class="n">{{ ref.count }}</div><div class="l">Taklif qilgan, bonus {{ ref.earned|num }} so'm</div></div></div>
     </div>
+    {% if referrer %}<div class="note">{{ icon('users') }}<span>Bu mijozni <a href="{{ url_for('b.st_customer', uid=referrer.id) }}">{{ referrer.full_name }}</a> taklif qilgan.</span></div>{% endif %}
     <div class="card">
       <h2 style="margin-bottom:12px">{{ icon('clock') }} Balans tarixi</h2>
       {% if log %}
@@ -33,7 +35,7 @@
       {% if orders %}
       <ul class="list">
         {% for o in orders %}
-        <li><span class="chip">#{{ o.id }}</span><div class="grow">⭐ {{ o.stars|num }} → @{{ o.recipient }}<small>{{ o.price|num }} so'm · {{ o.created_at|dt('%d.%m %H:%M') }}</small></div>
+        <li><span class="chip">#{{ o.id }}</span><div class="grow">{{ o|order_title }}, @{{ o.recipient }}<small>{{ o.price|num }} so'm · {{ o.created_at|dt('%d.%m %H:%M') }}</small></div>
           <span class="badge {{ {'pending': 'b-wait', 'done': 'b-ok', 'cancelled': 'b-off'}[o.status] }}">{{ {'pending': 'Kutilmoqda', 'done': 'Bajarildi', 'cancelled': 'Bekor'}[o.status] }}</span></li>
         {% endfor %}
       </ul>

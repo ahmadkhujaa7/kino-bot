@@ -32,9 +32,9 @@ def _open_bot(bot_id: int):
 
 
 def _notify_paid(bot, t) -> None:
-    text = (f"✅ <b>Hisobingiz {t['amount']:,} so'mga to'ldirildi!</b>\n\n💰 Balans: {st.balance(t['user_id']):,} so'm"
-            "\n\nEndi «⭐ Stars sotib olish» ni bosing.").replace(",", " ")
-    tg_call(bot["token"], "sendMessage", chat_id=t["user_id"], text=text, parse_mode="HTML")
+    """Mijozga, referal do'stga va (kutilgan buyurtma avtomatik yaratilsa) adminlarga xabar."""
+    for chat_id, text in st.after_topup(t):
+        tg_call(bot["token"], "sendMessage", chat_id=chat_id, text=text, parse_mode="HTML")
 
 
 def _ext(t) -> dict:

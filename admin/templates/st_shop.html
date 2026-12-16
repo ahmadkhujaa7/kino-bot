@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Narxlar va to'lov{% endblock %}
 {% block content %}
-<div class="topbar"><div><h1>Narxlar va to'lov</h1><p>Paketlar, karta, Click va Payme sozlamalari</p></div></div>
+<div class="topbar"><div><h1>Narxlar va to'lov</h1><p>Stars paketlari, Telegram Premium, tannarx, karta, Click va Payme</p></div></div>
 
 <div class="grid g-main" style="align-items:start">
   <div>
@@ -11,9 +11,9 @@
       <ul class="list">
         {% for p in packages %}
         <li>
-          <div class="avatar" style="width:38px;height:38px;background:linear-gradient(135deg,#fbbf24,#f59e0b);{{ '' if p.is_active else 'filter:grayscale(1);opacity:.5' }}">⭐</div>
-          <div class="grow"><b>{{ p.stars|num }} Stars — {{ p.price|num }} so'm</b>
-            <small>1 ⭐ = {{ (p.price / p.stars)|round(1) }} so'm{% if not p.is_active %} · sotuvda emas{% endif %}</small>
+          <div class="pkg-ico {{ '' if p.is_active else 'off' }}">⭐</div>
+          <div class="grow"><b>{{ p.stars|num }} Stars, {{ p.price|num }} so'm</b>
+            <small>1 ⭐ = {{ (p.price / p.stars)|round(1) }} so'm{% if cfg.st_cost_per_star|int %}, foyda {{ (p.price - p.stars * cfg.st_cost_per_star|int)|num }} so'm{% endif %}{% if not p.is_active %}, sotuvda emas{% endif %}</small>
             <details style="margin-top:6px"><summary class="muted" style="font-size:12px">{{ icon('edit') }} Tahrirlash</summary>
               <form method="post" action="{{ url_for('b.st_package_save') }}" class="inline-form" style="margin-top:6px;flex-wrap:wrap">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ p.id }}">
@@ -35,13 +35,53 @@
         </li>
         {% endfor %}
       </ul>
-      {% else %}<div class="empty"><div class="big">⭐</div>Hali paket yo'q — botda «Stars sotib olish» bo'sh turadi</div>{% endif %}
+      {% else %}<div class="empty"><div class="big">⭐</div>Birinchi paketni qo'shing. Paketsiz botdagi «Stars sotib olish» bo'sh turadi.</div>{% endif %}
       <form method="post" action="{{ url_for('b.st_package_save') }}" class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="text" name="stars" placeholder="Stars, masalan 100" inputmode="numeric" style="flex:1;min-width:120px" required>
         <input type="text" name="price" placeholder="Narx, so'm" inputmode="numeric" style="flex:1;min-width:120px" required>
         <input type="text" name="sort" placeholder="Tartib" inputmode="numeric" style="width:90px">
         <button class="btn">{{ icon('plus') }} Paket qo'shish</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('gift2') }} Telegram Premium</h2><span class="muted">{{ plans|length }} ta tarif</span></div>
+      {% if plans %}
+      <ul class="list">
+        {% for p in plans %}
+        <li>
+          <div class="pkg-ico prem {{ '' if p.is_active else 'off' }}">💎</div>
+          <div class="grow"><b>{{ p.months }} oy, {{ p.price|num }} so'm</b>
+            <small>{% if p.cost %}tannarx {{ p.cost|num }}, foyda {{ (p.price - p.cost)|num }} so'm{% else %}tannarx kiritilmagan{% endif %}{% if not p.is_active %}, sotuvda emas{% endif %}</small>
+            <details style="margin-top:6px"><summary class="muted" style="font-size:12px">{{ icon('edit') }} Tahrirlash</summary>
+              <form method="post" action="{{ url_for('b.st_premium_save') }}" class="inline-form" style="margin-top:6px;flex-wrap:wrap">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ p.id }}">
+                <select name="months" style="width:100px">{% for m in (3, 6, 12) %}<option value="{{ m }}" {{ 'selected' if m == p.months }}>{{ m }} oy</option>{% endfor %}</select>
+                <input type="text" name="price" value="{{ p.price }}" title="Narx, so'm" inputmode="numeric">
+                <input type="text" name="cost" value="{{ p.cost }}" title="Tannarx, so'm" inputmode="numeric">
+                <button class="btn sm">Saqlash</button>
+              </form>
+            </details>
+          </div>
+          <form method="post" action="{{ url_for('b.st_premium_action', pid=p.id, action='toggle') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm {{ 'ghost' if p.is_active else 'success' }}">{{ "To'xtatish" if p.is_active else 'Sotuvga' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('b.st_premium_action', pid=p.id, action='delete') }}" class="inline" data-confirm="Premium tarifi o'chirilsinmi?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn-icon red" aria-label="O'chirish">{{ icon('trash') }}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted" style="margin:0 0 4px">Tarif qo'shsangiz, botda «💎 Telegram Premium» tugmasi paydo bo'ladi.</p>{% endif %}
+      <form method="post" action="{{ url_for('b.st_premium_save') }}" class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="months" style="width:110px">{% for m in (3, 6, 12) %}<option value="{{ m }}">{{ m }} oy</option>{% endfor %}</select>
+        <input type="text" name="price" placeholder="Narx, so'm" inputmode="numeric" style="flex:1;min-width:120px" required>
+        <input type="text" name="cost" placeholder="Tannarx, so'm" inputmode="numeric" style="flex:1;min-width:120px">
+        <button class="btn">{{ icon('plus') }} Tarif qo'shish</button>
       </form>
     </div>
 
@@ -54,16 +94,18 @@
         <div class="field"><label>Minimal to'ldirish (so'm)</label><input type="text" name="st_min_topup" value="{{ cfg.st_min_topup }}" inputmode="numeric"></div>
         <div class="field"><label>Minimal Stars</label><input type="text" name="st_min_stars" value="{{ cfg.st_min_stars }}" inputmode="numeric"></div>
         <div class="field"><label>Maksimal Stars</label><input type="text" name="st_max_stars" value="{{ cfg.st_max_stars }}" inputmode="numeric"></div>
+        <div class="field"><label>1 ⭐ tannarxi (so'm)</label><input type="text" name="st_cost_per_star" value="{{ cfg.st_cost_per_star }}" inputmode="numeric">
+          <div class="hint">Stars sizga necha so'mga tushadi. Sof foydani hisoblash uchun kerak, mijozga ko'rinmaydi.</div></div>
       </div>
 
-      <h2 style="margin:10px 0 14px">💳 Karta orqali (chek bilan)</h2>
+      <h2 class="section-title">💳 Karta orqali (chek bilan)</h2>
       <div class="grid g2" style="gap:0 16px">
         <div class="field"><label>Karta raqami</label><input type="text" name="st_card_number" value="{{ cfg.st_card_number }}" placeholder="8600 1234 5678 9012"></div>
         <div class="field"><label>Karta egasi</label><input type="text" name="st_card_owner" value="{{ cfg.st_card_owner }}" placeholder="A. Valiyev"></div>
       </div>
-      <div class="hint" style="margin:-6px 0 16px">Bo'sh qoldirilsa — karta usuli botda ko'rinmaydi.</div>
+      <div class="hint" style="margin:-6px 0 16px">Karta raqami bo'sh bo'lsa, botda karta usuli ko'rinmaydi.</div>
 
-      <h2 style="margin:10px 0 10px">🔵 Click</h2>
+      <h2 class="section-title">🔵 Click</h2>
       <label class="switch" style="margin-bottom:12px"><input type="checkbox" name="click_enabled" value="1" {{ 'checked' if cfg.click_enabled == '1' }}><span class="tg"></span>Click orqali to'lovni yoqish</label>
       <div class="grid g2" style="gap:0 16px">
         <div class="field"><label>Service ID</label><input type="text" name="click_service_id" value="{{ cfg.click_service_id }}"></div>
@@ -71,13 +113,13 @@
       </div>
       <div class="field"><label>Secret key</label><input type="password" name="click_secret_key" placeholder="{{ '•••••••• (saqlangan — o‘zgartirish uchun yangisini yozing)' if cfg.click_secret_key else 'Click bergan maxfiy kalit' }}" autocomplete="off"></div>
 
-      <h2 style="margin:10px 0 10px">🟢 Payme</h2>
+      <h2 class="section-title">🟢 Payme</h2>
       <label class="switch" style="margin-bottom:12px"><input type="checkbox" name="payme_enabled" value="1" {{ 'checked' if cfg.payme_enabled == '1' }}><span class="tg"></span>Payme orqali to'lovni yoqish</label>
       <div class="field"><label>Merchant ID (kassa ID)</label><input type="text" name="payme_merchant_id" value="{{ cfg.payme_merchant_id }}"></div>
       <div class="field"><label>Kalit (KEY)</label><input type="password" name="payme_key" placeholder="{{ '•••••••• (saqlangan — o‘zgartirish uchun yangisini yozing)' if cfg.payme_key else 'Kassa kaliti (test yoki asosiy)' }}" autocomplete="off"></div>
       <label class="switch" style="margin-bottom:16px"><input type="checkbox" name="payme_test" value="1" {{ 'checked' if cfg.payme_test == '1' }}><span class="tg"></span>Test rejimi (checkout.test.paycom.uz)</label>
 
-      <h2 style="margin:10px 0 14px">💬 Yordam matni (/help)</h2>
+      <h2 class="section-title">💬 Yordam matni (/help)</h2>
       <div class="field"><textarea name="st_support_text" rows="3">{{ cfg.st_support_text }}</textarea>
         <div class="hint">⚠️ <code>@admin</code> o'rniga o'z username'ingizni yozing.</div></div>
       <button class="btn">{{ icon('check') }} Saqlash</button>
@@ -104,7 +146,8 @@
         <li><span>Mijoz botda summani kiritadi va usulni tanlaydi.</span></li>
         <li><span><b>Karta:</b> chek rasmini yuboradi → «To'lovlar» bo'limida tasdiqlaysiz.</span></li>
         <li><span><b>Click/Payme:</b> to'lov o'tishi bilan balans avtomatik to'ldiriladi.</span></li>
-        <li><span>Mijoz balansdan Stars buyurtma qiladi → «Buyurtmalar»da Stars'ni yuborib «Bajarildi» bosasiz.</span></li>
+        <li><span>Mijoz balansdan Stars yoki Premium buyurtma qiladi. «Buyurtmalar»da uni yuborib, «Bajarildi» bosasiz.</span></li>
+        <li><span>Balansi yetmasa, mijoz yetmagan summani to'ldiradi va buyurtma avtomatik rasmiylashadi.</span></li>
       </ol>
     </div>
   </div>

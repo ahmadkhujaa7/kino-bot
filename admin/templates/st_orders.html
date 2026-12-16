@@ -2,7 +2,7 @@
 {% block title %}Buyurtmalar{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Buyurtmalar</h1><p>Stars'ni Fragment yoki Telegram orqali yuboring, so'ng «Bajarildi» ni bosing — mijozga xabar boradi</p></div>
+  <div><h1>Buyurtmalar</h1><p>Stars yoki Premium'ni Fragment yoki Telegram orqali yuboring, so'ng «Bajarildi» ni bosing. Mijozga xabar boradi.</p></div>
 </div>
 
 <div class="tabbar">
@@ -20,19 +20,19 @@
   {% if rows %}
   <div style="overflow-x:auto">
   <table class="tbl">
-    <thead><tr><th>#</th><th>Kimga</th><th>Stars</th><th class="hide-m">Narx</th><th class="hide-m">Mijoz</th><th class="hide-m">Sana</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>Kimga</th><th>Nima</th><th class="hide-m">Narx</th><th class="hide-m">Mijoz</th><th class="hide-m">Sana</th><th></th></tr></thead>
     <tbody>
     {% for o in rows %}
     <tr>
       <td><span class="chip">#{{ o.id }}</span></td>
       <td><b>@{{ o.recipient }}</b> <button type="button" class="btn-icon" title="Username'ni nusxalash" data-copy="@{{ o.recipient }}" style="width:28px;height:28px">{{ icon('copy') }}</button></td>
-      <td><b>⭐ {{ o.stars|num }}</b></td>
-      <td class="hide-m">{{ o.price|num }} so'm</td>
+      <td><b>{{ o|order_title }}</b></td>
+      <td class="hide-m">{{ o.price|num }} so'm{% if o.discount %}<br><small class="muted">chegirma −{{ o.discount|num }}</small>{% endif %}</td>
       <td class="hide-m title-cell"><a href="{{ url_for('b.st_customer', uid=o.user_id) }}"><b>{{ o.full_name or o.user_id }}</b></a><small>{% if o.username %}@{{ o.username }} · {% endif %}<code>{{ o.user_id }}</code></small></td>
-      <td class="hide-m muted">{{ o.created_at|dt('%d.%m %H:%M') }}{% if o.done_at %}<br><small>→ {{ o.done_at|dt('%d.%m %H:%M') }} · {{ o.done_by }}</small>{% endif %}</td>
+      <td class="hide-m muted">{{ o.created_at|dt('%d.%m %H:%M') }}{% if o.done_at %}<br><small>yopildi {{ o.done_at|dt('%d.%m %H:%M') }}, {{ o.done_by }}</small>{% endif %}</td>
       <td class="actions">
         {% if o.status == 'pending' %}
-        <form method="post" action="{{ url_for('b.st_order_done', oid=o.id) }}" class="inline" data-confirm="#{{ o.id }}: {{ o.stars }} Stars @{{ o.recipient }} ga yuborildimi?">
+        <form method="post" action="{{ url_for('b.st_order_done', oid=o.id) }}" class="inline" data-confirm="#{{ o.id }}: {{ o|order_title }} @{{ o.recipient }} ga yuborildimi?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn sm success">{{ icon('check') }} Bajarildi</button>
         </form>

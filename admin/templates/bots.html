@@ -12,16 +12,16 @@
       {% for it in items %}{% set b = it.bot %}
       <div class="bot-card">
         <div class="top">
-          <div class="ico">{{ bot_types[b.type].icon }}</div>
+          <span class="av {{ b.type }} {{ '' if b.is_active else 'off' }}">{{ b.title[:1]|upper }}</span>
           <div style="flex:1;min-width:0">
             <b style="font-size:16px">{{ b.title }}</b>
-            <div class="muted" style="font-size:13px">{% if b.username %}@{{ b.username }} · {% endif %}{{ bot_types[b.type].title }}</div>
+            <div class="muted" style="font-size:13px">{{ bot_types[b.type].icon }} {{ bot_types[b.type].title }}{% if b.username %}, @{{ b.username }}{% endif %}</div>
           </div>
         </div>
         <span class="badge {{ it.status[0] }}" style="align-self:flex-start">{{ it.status[1] }}</span>
         <div class="nums"><div><b>{{ it.users|num }}</b>foydalanuvchi</div><div><b>+{{ it.today|num }}</b>bugun</div></div>
         <div class="acts">
-          <a class="btn sm" href="{{ url_for('b.dashboard', bot_id=b.id) }}">Boshqarish →</a>
+          <a class="btn sm" href="{{ url_for('b.dashboard', bot_id=b.id) }}">Boshqarish</a>
           {% if admin.is_super %}
           <form method="post" action="{{ url_for('bot_toggle', bot_id=b.id) }}" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

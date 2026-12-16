@@ -237,14 +237,40 @@ def bot_info() -> dict:
     return {"id": b["tg_id"] or 0, "username": b["username"] or ""}
 
 
+def _pending_counts(bot) -> dict:
+    """Stars bot uchun kutilayotgan ishlar (yon menyudagi «o'qilmagan» belgisi)."""
+    if bot["type"] != "stars":
+        return {}
+    path = registry.bot_db_path(bot)
+    if not path.exists():
+        return {}
+    token = db.use(path)
+    try:
+        with db.get_db() as conn:
+            return {"orders": conn.execute("SELECT COUNT(*) FROM st_orders WHERE status='pending'").fetchone()[0],
+                    "topups": conn.execute("SELECT COUNT(*) FROM st_topups WHERE status='pending'").fetchone()[0]}
+    except Exception:
+        return {}
+    finally:
+        db.reset(token)
+
+
 @app.context_processor
 def inject_globals():
     if not g.get("admin"):
         return {}
+    bots = registry.bots_for_admin(g.admin)
+    chats = []
+    for b in bots:
+        pend = _pending_counts(b)
+        chats.append({"bot": b, "pending": pend, "total": sum(pend.values())})
+    cur = g.get("bot")
     return {
         "bot_username": bot_info().get("username", ""),
-        "my_bots": registry.bots_for_admin(g.admin),
-        "cur_bot": g.get("bot"),
+        "my_bots": bots,
+        "chats": chats,
+        "cur_bot": cur,
+        "cur_pending": next((c["pending"] for c in chats if cur and c["bot"]["id"] == cur["id"]), {}),
         "bot_types": BOT_TYPES,
         "admin": g.admin,
     }

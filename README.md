@@ -6,7 +6,7 @@ Har bir botning bazasi, foydalanuvchilari, reklamalari va kanallari **alohida** 
 Hozircha ikki xil bot bor:
 
 - **🎬 Kino bot**: foydalanuvchi 5 xonali kodni yuboradi, bot kinoni jo'natadi. Premium obuna (Telegram Stars) bor.
-- **⭐ Stars sotuvchi bot**: foydalanuvchi balansini to'ldiradi (karta + chek, Click, Payme) va Telegram Stars buyurtma qiladi. Buyurtmani admin bajaradi.
+- **⭐ Stars sotuvchi bot**: foydalanuvchi balansini to'ldiradi (karta + chek, Click, Payme) va Telegram Stars yoki Telegram Premium buyurtma qiladi. Buyurtmani admin bajaradi. Referal dasturi va promokodlar ham bor.
 
 Ikkala turda ham bor: majburiy obuna (zayavkali kanallar bilan), tugmali reklama va xabarlar, statistika.
 
@@ -108,7 +108,9 @@ Panel → **Botlar** → **Bot qo'shish**:
 2. @BotFather'dan olingan tokenni kiriting.
 3. Bot bir necha soniyada o'zi ishga tushadi.
 
-Har bir bot alohida jarayonda ishlaydi: biri xato qilsa, boshqalariga ta'sir qilmaydi. Yon menyuning tepasidagi bot nomini bosib, botlar orasida o'tasiz.
+Har bir bot alohida jarayonda ishlaydi: biri xato qilsa, boshqalariga ta'sir qilmaydi. Botlar yon menyuning tepasida Telegram'dagi chatlar kabi ro'yxat bo'lib turadi: bosib o'tasiz, Stars botida kutilayotgan buyurtma va cheklar soni belgida ko'rinadi.
+
+Panelda yorug' va qorong'i mavzu bor (yon menyudagi 🌙/☀️ tugma). Birinchi kirishda telefon yoki kompyuterning o'z sozlamasiga moslashadi.
 
 Ma'lumotlar quyidagicha saqlanadi:
 
@@ -145,6 +147,15 @@ Balansni to'ldirish usullari (panel → **Narxlar va to'lov**):
 - **Payme**: Merchant ID va kalitni kiritasiz. Endpoint URL'ni Payme kassa sozlamalariga qo'yasiz. Hisob maydoni nomi: `order_id`.
 
 Click va Payme to'lovlari webhook orqali **avtomatik** tasdiqlanadi. Takroriy so'rovda pul ikki marta qo'shilmaydi. Har bir so'm **Mijozlar** bo'limidagi balans tarixida ko'rinadi.
+
+Qo'shimcha imkoniyatlar:
+
+- **Telegram Premium** (panel → Narxlar va to'lov): 3, 6, 12 oylik tariflar. Tarif qo'shilgach, botda «💎 Telegram Premium» tugmasi chiqadi.
+- **Tannarx**: 1 ⭐ va har bir Premium tarifi sizga necha so'mga tushishini kiritasiz. Statistikada **sof foyda** ko'rinadi.
+- **Referal** (panel → Referal va promokod): foizni kiritasiz. Har bir mijozning o'z havolasi bo'ladi, do'sti har safar balansini to'ldirganda shu foiz taklif qilganning balansiga tushadi.
+- **Promokodlar**: bonus (balansga so'm) yoki chegirma (keyingi buyurtmaga %). Necha marta ishlatilishi va muddatini belgilash mumkin. Har mijoz bir kodni bir marta ishlatadi.
+- Balans yetmasa, bot **yetmagan summani to'ldirishni** taklif qiladi. To'lov tasdiqlangach, buyurtma **avtomatik** yaratiladi.
+- Mijoz buyurtmasining navbatda nechanchi ekanini ko'radi.
 
 > Click va Payme ishlashi uchun panel **https** manzilda ochiq bo'lishi va `.env` da `PUBLIC_URL` yozilgan bo'lishi kerak. `/pay/...` manzillari login so'ramaydi, ular imzo yoki kalit bilan himoyalangan.
 > Haqiqiy to'lovlarni yoqishdan oldin Payme test kassasida (Test rejimi) va Click test muhitida sinab ko'ring.

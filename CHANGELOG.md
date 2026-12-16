@@ -1,5 +1,15 @@
 # O'zgarishlar tarixi
 
+## 3.1.0 — Stars bot kengaytirildi, panelning yangi dizayni
+- 💎 **Telegram Premium sotish** (3, 6, 12 oy): tariflar panelda, buyurtmani admin bajaradi
+- 👥 **Referal**: shaxsiy havola, do'st har safar to'ldirganda taklif qilganga % bonus
+- 🎁 **Promokodlar**: balansga bonus yoki keyingi buyurtmaga chegirma; limit va muddat bilan
+- Balans yetmasa — yetmagan summani to'ldirish tugmasi, to'lov tasdiqlangach buyurtma **avtomatik** yaratiladi
+- Buyurtmada navbatdagi o'rin ko'rsatiladi
+- **Tannarx va sof foyda**: 1 ⭐ va Premium tannarxi, statistikada sof foyda
+- 🎨 **Panel dizayni butunlay yangilandi**: yorug' va qorong'i mavzu (almashtirgich, tizimga moslashadi),
+  botlar Telegram'dagi chatlar ro'yxati kabi — kutilayotgan buyurtma va cheklar soni bilan
+
 ## 3.0.0 — bir nechta bot bitta panelda
 - 🤖 **Ko'p botli platforma**: botlar paneldan token bilan qo'shiladi, har biri alohida jarayonda ishlaydi
 - Har bir botning bazasi, foydalanuvchilari, reklamalari, kanallari va fayllari **alohida** saqlanadi
