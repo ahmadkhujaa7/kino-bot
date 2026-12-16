@@ -3,6 +3,7 @@
 Foydalanuvchi balansini to'ldiradi (karta + chek, Click yoki Payme), balansdan buyurtma qiladi.
 Admin Stars/Premium'ni qo'lda yuboradi va panelda «Bajarildi» bosadi — foydalanuvchiga xabar boradi.
 Qo'shimcha: referal (do'stni taklif qilish), promokodlar, yetmagan summani to'ldirgach buyurtma avtomatik davom etadi.
+Yangi foydalanuvchi avval telefon raqamini yuborib ro'yxatdan o'tadi (panelda o'chirib qo'yish mumkin).
 """
 import html
 import logging
@@ -18,6 +19,7 @@ from aiogram.types import (
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
 )
 
 import database as db
@@ -91,6 +93,51 @@ async def send_welcome(bot: Bot, chat_id: int, user) -> None:
     await bot.send_message(chat_id, text, reply_markup=menu())
 
 
+# ---------------- Ro'yxatdan o'tish ----------------
+
+BTN_PHONE = "📱 Raqamni yuborish"
+
+
+def phone_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True, is_persistent=True,
+                               keyboard=[[KeyboardButton(text=BTN_PHONE, request_contact=True)]])
+
+
+async def ask_phone(bot: Bot, chat_id: int, user) -> None:
+    await bot.send_message(
+        chat_id,
+        f"👋 Assalomu alaykum, <b>{html.escape(user.first_name or '')}</b>!\n\n"
+        "Botdan foydalanish uchun ro'yxatdan o'ting: pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing.\n\n"
+        "<i>Raqamingiz faqat buyurtmalar bo'yicha bog'lanish uchun kerak.</i>",
+        reply_markup=phone_keyboard())
+
+
+async def registered(bot: Bot, chat_id: int, user) -> bool:
+    """Ro'yxatdan o'tmagan bo'lsa — raqam so'raydi va False qaytaradi. Adminlar tekshirilmaydi."""
+    if user.id in common.admin_ids() or not st.needs_phone(user.id):
+        return True
+    await ask_phone(bot, chat_id, user)
+    return False
+
+
+@router.message(F.contact)
+async def on_contact(message: Message, bot: Bot):
+    u, c = message.from_user, message.contact
+    db.add_user(u.id, u.full_name, u.username)
+    if c.user_id != u.id:
+        await message.answer("❗ Iltimos, boshqa odamning emas, <b>o'zingizning</b> raqamingizni yuboring — "
+                             "pastdagi tugmani bosing.", reply_markup=phone_keyboard())
+        return
+    ok, result = st.save_phone(u.id, c.phone_number)
+    if not ok:
+        await message.answer("❗ " + result, reply_markup=ReplyKeyboardRemove())
+        return
+    st.set_state(u.id, None)
+    await message.answer(f"✅ Ro'yxatdan o'tdingiz! Raqamingiz: <code>{result}</code>", reply_markup=menu())
+    if await require_subscription(bot, message.chat.id, u.id):
+        await send_welcome(bot, message.chat.id, u)
+
+
 # ---------------- Bosh menyu ----------------
 
 @router.message(CommandStart())
@@ -108,6 +155,8 @@ async def cmd_start(message: Message, bot: Bot, command: CommandObject | None = 
             except Exception:
                 pass
     st.set_state(u.id, None)
+    if not await registered(bot, message.chat.id, u):
+        return
     if await require_subscription(bot, message.chat.id, u.id):
         await send_welcome(bot, message.chat.id, u)
 
@@ -162,7 +211,10 @@ def star_cost(stars: int) -> int:
 
 
 @router.callback_query(F.data.startswith("st:pk:"))
-async def cb_package(cb: CallbackQuery):
+async def cb_package(cb: CallbackQuery, bot: Bot):
+    if not await registered(bot, cb.message.chat.id, cb.from_user):
+        await cb.answer()
+        return
     key = cb.data.split(":", 2)[2]
     await cb.answer()
     if key == "custom":
@@ -198,7 +250,10 @@ async def cmd_premium(message: Message, bot: Bot):
 
 
 @router.callback_query(F.data.startswith("st:pp:"))
-async def cb_premium_plan(cb: CallbackQuery):
+async def cb_premium_plan(cb: CallbackQuery, bot: Bot):
+    if not await registered(bot, cb.message.chat.id, cb.from_user):
+        await cb.answer()
+        return
     key = cb.data.split(":", 2)[2]
     await cb.answer()
     p = st.get_premium_plan(int(key)) if key.isdigit() else None
@@ -268,6 +323,9 @@ async def announce_order(bot: Bot, user, oid: int) -> None:
 
 @router.callback_query(F.data == "st:ok")
 async def cb_confirm(cb: CallbackQuery, bot: Bot):
+    if not await registered(bot, cb.message.chat.id, cb.from_user):
+        await cb.answer()
+        return
     state, data = st.get_state(cb.from_user.id)
     if state != "confirm":
         await cb.answer("Buyurtma eskirgan, qaytadan boshlang", show_alert=True)
@@ -330,12 +388,18 @@ async def show_topup(bot: Bot, chat_id: int) -> None:
 
 @router.callback_query(F.data == "st:topup")
 async def cb_topup(cb: CallbackQuery, bot: Bot):
+    if not await registered(bot, cb.message.chat.id, cb.from_user):
+        await cb.answer()
+        return
     await cb.answer()
     await show_topup(bot, cb.message.chat.id)
 
 
 @router.callback_query(F.data.startswith("st:tm:"))
 async def cb_topup_method(cb: CallbackQuery, bot: Bot):
+    if not await registered(bot, cb.message.chat.id, cb.from_user):
+        await cb.answer()
+        return
     method = cb.data.split(":", 2)[2]
     await cb.answer()
     if method not in dict(topup_methods()):
@@ -472,6 +536,8 @@ async def on_menu(message: Message, bot: Bot, button: str) -> None:
     u = message.from_user
     db.add_user(u.id, u.full_name, u.username)
     st.set_state(u.id, None)
+    if button != BTN_HELP and not await registered(bot, message.chat.id, u):
+        return
     payload = {BTN_BUY: "buy", BTN_PREMIUM: "premium", BTN_TOPUP: "topup"}.get(button, "")
     if not await require_subscription(bot, message.chat.id, u.id, payload):
         return
@@ -502,6 +568,8 @@ async def on_text(message: Message, bot: Bot):
         return
     u = message.from_user
     db.add_user(u.id, u.full_name, u.username)
+    if not await registered(bot, message.chat.id, u):
+        return
     state, data = st.get_state(u.id)
     digits = text.replace(" ", "").replace(",", "")
 

@@ -21,6 +21,8 @@ DEFAULTS = {
     "st_min_topup": "5000",
     "st_cost_per_star": "0",    # tannarx: 1 ⭐ sizga necha so'mga tushadi (foyda hisobi uchun)
     "st_ref_percent": "0",      # taklif qilgan do'stning har bir to'ldirishidan necha % bonus (0 — o'chiq)
+    "st_require_phone": "1",    # botdan foydalanish uchun telefon raqami bilan ro'yxatdan o'tish majburiy
+    "st_phone_uz_only": "0",    # faqat O'zbekiston (+998) raqamlari qabul qilinadi
     "click_enabled": "0", "click_service_id": "", "click_merchant_id": "", "click_secret_key": "",
     "payme_enabled": "0", "payme_merchant_id": "", "payme_key": "", "payme_test": "0",
 }
@@ -36,6 +38,35 @@ def int_setting(key: str) -> int:
         return int(setting(key) or 0)
     except ValueError:
         return 0
+
+
+# ---------------- Ro'yxatdan o'tish (telefon raqami) ----------------
+
+def normalize_phone(raw: str) -> str:
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    return f"+{digits}" if digits else ""
+
+
+def get_phone(user_id: int) -> str | None:
+    with get_db() as conn:
+        row = conn.execute("SELECT phone FROM users WHERE id=?", (user_id,)).fetchone()
+    return row["phone"] if row and row["phone"] else None
+
+
+def needs_phone(user_id: int) -> bool:
+    return setting("st_require_phone") == "1" and get_phone(user_id) is None
+
+
+def save_phone(user_id: int, raw: str) -> tuple[bool, str]:
+    """Raqamni tekshirib saqlaydi. (ok, normallashtirilgan raqam yoki xato matni)."""
+    phone = normalize_phone(raw)
+    if not 9 <= len(phone) - 1 <= 15:
+        return False, "Raqam noto'g'ri ko'rinadi. Iltimos, tugma orqali yuboring."
+    if setting("st_phone_uz_only") == "1" and not phone.startswith("+998"):
+        return False, "Kechirasiz, faqat O'zbekiston (+998) raqamlari bilan ro'yxatdan o'tish mumkin."
+    with get_db() as conn:
+        conn.execute("UPDATE users SET phone=?, phone_at=CURRENT_TIMESTAMP WHERE id=?", (phone, user_id))
+    return True, phone
 
 
 # ---------------- Balans ----------------

@@ -60,7 +60,7 @@ def st_orders():
         where += " AND (CAST(o.id AS TEXT)=? OR CAST(o.user_id AS TEXT)=? OR o.recipient LIKE ? OR u.username LIKE ?)"
         params += [q, q, f"%{q}%", f"%{q}%"]
     with db.get_db() as conn:
-        rows = conn.execute(f"SELECT o.*, u.full_name, u.username FROM st_orders o LEFT JOIN users u ON u.id=o.user_id "
+        rows = conn.execute(f"SELECT o.*, u.full_name, u.username, u.phone FROM st_orders o LEFT JOIN users u ON u.id=o.user_id "
                             f"{where} ORDER BY o.id {'ASC' if tab == 'pending' else 'DESC'} LIMIT 200", params).fetchall()
         counts = dict(conn.execute("SELECT status, COUNT(*) FROM st_orders GROUP BY status").fetchall())
     return render_template("st_orders.html", rows=rows, tab=tab, tabs=ORDER_TABS, counts=counts, q=q)
@@ -101,7 +101,7 @@ def st_topups():
     tab = request.args.get("tab", "pending")
     tab = tab if tab in TOPUP_TABS else "pending"
     with db.get_db() as conn:
-        rows = conn.execute("SELECT t.*, u.full_name, u.username, u.balance FROM st_topups t "
+        rows = conn.execute("SELECT t.*, u.full_name, u.username, u.phone, u.balance FROM st_topups t "
                             "LEFT JOIN users u ON u.id=t.user_id WHERE t.status=? "
                             f"ORDER BY t.id {'ASC' if tab == 'pending' else 'DESC'} LIMIT 200", (tab,)).fetchall()
         counts = dict(conn.execute("SELECT status, COUNT(*) FROM st_topups GROUP BY status").fetchall())
@@ -170,13 +170,19 @@ def st_customers():
     if q:
         where = "WHERE CAST(id AS TEXT)=? OR username LIKE ? OR full_name LIKE ?"
         params = [q, f"%{q}%", f"%{q}%"]
+        digits = "".join(ch for ch in q if ch.isdigit())
+        if len(digits) >= 4:  # telefon raqami (yoki uning qismi) bo'yicha
+            where += " OR phone LIKE ?"
+            params.append(f"%{digits}%")
     order = "joined_at DESC" if not q else "balance DESC"
     with db.get_db() as conn:
         rows = conn.execute(f"SELECT u.*, (SELECT COALESCE(SUM(stars),0) FROM st_orders o WHERE o.user_id=u.id "
                             f"AND o.status='done') AS bought FROM users u {where} ORDER BY {order} LIMIT 100",
                             params).fetchall()
         top = conn.execute("SELECT * FROM users WHERE balance > 0 ORDER BY balance DESC LIMIT 5").fetchall()
-    return render_template("st_customers.html", rows=rows, q=q, top=top)
+        reg = conn.execute("SELECT COUNT(*) AS total, COUNT(phone) AS phones FROM users").fetchone()
+    return render_template("st_customers.html", rows=rows, q=q, top=top, reg=reg,
+                           require_phone=st.setting("st_require_phone") == "1")
 
 
 @bp.route("/customers/<int:uid>")
@@ -219,7 +225,7 @@ def st_customer_adjust(uid):
 SETTINGS_INT = ("st_price_per_star", "st_min_stars", "st_max_stars", "st_min_topup", "st_cost_per_star")
 SETTINGS_TEXT = ("st_card_number", "st_card_owner", "click_service_id", "click_merchant_id", "click_secret_key",
                  "payme_merchant_id", "payme_key")
-SETTINGS_FLAGS = ("click_enabled", "payme_enabled", "payme_test")
+SETTINGS_FLAGS = ("click_enabled", "payme_enabled", "payme_test", "st_require_phone", "st_phone_uz_only")
 
 
 @bp.route("/shop", methods=["GET", "POST"])

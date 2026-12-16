@@ -98,6 +98,11 @@
           <div class="hint">Stars sizga necha so'mga tushadi. Sof foydani hisoblash uchun kerak, mijozga ko'rinmaydi.</div></div>
       </div>
 
+      <h2 class="section-title">📱 Ro'yxatdan o'tish</h2>
+      <label class="switch" style="margin-bottom:10px"><input type="checkbox" name="st_require_phone" value="1" {{ 'checked' if cfg.st_require_phone == '1' }}><span class="tg"></span>Telefon raqamini yuborish majburiy</label>
+      <label class="switch" style="margin-bottom:8px"><input type="checkbox" name="st_phone_uz_only" value="1" {{ 'checked' if cfg.st_phone_uz_only == '1' }}><span class="tg"></span>Faqat O'zbekiston raqamlari (+998)</label>
+      <div class="hint" style="margin-bottom:16px">Yoqilgan bo'lsa, foydalanuvchi «📱 Raqamni yuborish» tugmasi orqali o'z raqamini yubormaguncha botdan foydalana olmaydi. Boshqa odamning kontakti qabul qilinmaydi.</div>
+
       <h2 class="section-title">💳 Karta orqali (chek bilan)</h2>
       <div class="grid g2" style="gap:0 16px">
         <div class="field"><label>Karta raqami</label><input type="text" name="st_card_number" value="{{ cfg.st_card_number }}" placeholder="8600 1234 5678 9012"></div>

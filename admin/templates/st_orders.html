@@ -28,7 +28,7 @@
       <td><b>@{{ o.recipient }}</b> <button type="button" class="btn-icon" title="Username'ni nusxalash" data-copy="@{{ o.recipient }}" style="width:28px;height:28px">{{ icon('copy') }}</button></td>
       <td><b>{{ o|order_title }}</b></td>
       <td class="hide-m">{{ o.price|num }} so'm{% if o.discount %}<br><small class="muted">chegirma −{{ o.discount|num }}</small>{% endif %}</td>
-      <td class="hide-m title-cell"><a href="{{ url_for('b.st_customer', uid=o.user_id) }}"><b>{{ o.full_name or o.user_id }}</b></a><small>{% if o.username %}@{{ o.username }} · {% endif %}<code>{{ o.user_id }}</code></small></td>
+      <td class="hide-m title-cell"><a href="{{ url_for('b.st_customer', uid=o.user_id) }}"><b>{{ o.full_name or o.user_id }}</b></a><small>{% if o.phone %}{{ o.phone }} · {% endif %}{% if o.username %}@{{ o.username }} · {% endif %}<code>{{ o.user_id }}</code></small></td>
       <td class="hide-m muted">{{ o.created_at|dt('%d.%m %H:%M') }}{% if o.done_at %}<br><small>yopildi {{ o.done_at|dt('%d.%m %H:%M') }}, {{ o.done_by }}</small>{% endif %}</td>
       <td class="actions">
         {% if o.status == 'pending' %}

@@ -1,21 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Mijozlar{% endblock %}
 {% block content %}
-<div class="topbar"><div><h1>Mijozlar</h1><p>Balanslar va xaridlar tarixi</p></div></div>
+<div class="topbar"><div><h1>Mijozlar</h1><p>Balanslar va xaridlar tarixi{% if reg.total %}. Raqam bilan ro'yxatdan o'tganlar: {{ reg.phones|num }} / {{ reg.total|num }}{% endif %}</p></div></div>
 <div class="card">
   <form method="get" class="row" style="margin-bottom:14px">
-    <div class="search">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="ID, @username yoki ism"></div>
+    <div class="search">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="ID, @username, ism yoki telefon"></div>
     <button class="btn ghost">Qidirish</button>
   </form>
   {% if rows %}
   <div style="overflow-x:auto">
   <table class="tbl">
-    <thead><tr><th>Mijoz</th><th>Balans</th><th class="hide-m">Sotib olgan</th><th class="hide-m">Qo'shilgan</th><th></th></tr></thead>
+    <thead><tr><th>Mijoz</th><th>Telefon</th><th>Balans</th><th class="hide-m">Sotib olgan</th><th class="hide-m">Qo'shilgan</th><th></th></tr></thead>
     <tbody>
     {% for u in rows %}
     <tr>
       <td class="title-cell"><b>{{ u.full_name }}</b><small>{% if u.username %}@{{ u.username }} · {% endif %}<code>{{ u.id }}</code></small></td>
-      <td><b>{{ u.balance|num }}</b> so'm</td>
+      <td class="nowrap">{% if u.phone %}<a href="tel:{{ u.phone }}">{{ u.phone }}</a>{% elif require_phone %}<span class="muted">ro'yxatdan o'tmagan</span>{% else %}<span class="muted">yo'q</span>{% endif %}</td>
+      <td class="nowrap"><b>{{ u.balance|num }}</b> so'm</td>
       <td class="hide-m">⭐ {{ u.bought|num }}</td>
       <td class="hide-m muted">{{ u.joined_at|dt('%d.%m.%Y') }}</td>
       <td class="actions"><a class="btn sm ghost" href="{{ url_for('b.st_customer', uid=u.id) }}">Ochish</a></td>

@@ -3,7 +3,7 @@
 {% block content %}
 {% set reasons = {'topup': "To'ldirish", 'order': 'Buyurtma', 'refund': 'Qaytarish', 'admin': "Admin o'zgartirdi", 'referral': 'Referal bonus', 'promo': 'Promokod'} %}
 <div class="topbar">
-  <div><h1>{{ u.full_name }}</h1><p>{% if u.username %}@{{ u.username }} · {% endif %}ID <code>{{ u.id }}</code> · {{ u.joined_at|dt('%d.%m.%Y') }} dan beri</p></div>
+  <div><h1>{{ u.full_name }}</h1><p>{% if u.phone %}📱 <a href="tel:{{ u.phone }}">{{ u.phone }}</a> · {% endif %}{% if u.username %}@{{ u.username }} · {% endif %}ID <code>{{ u.id }}</code> · {{ u.joined_at|dt('%d.%m.%Y') }} dan beri</p></div>
   <a class="btn ghost" href="{{ url_for('b.st_customers') }}">← Mijozlar</a>
 </div>
 

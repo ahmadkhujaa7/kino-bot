@@ -156,6 +156,7 @@ Qo'shimcha imkoniyatlar:
 - **Promokodlar**: bonus (balansga so'm) yoki chegirma (keyingi buyurtmaga %). Necha marta ishlatilishi va muddatini belgilash mumkin. Har mijoz bir kodni bir marta ishlatadi.
 - Balans yetmasa, bot **yetmagan summani to'ldirishni** taklif qiladi. To'lov tasdiqlangach, buyurtma **avtomatik** yaratiladi.
 - Mijoz buyurtmasining navbatda nechanchi ekanini ko'radi.
+- **Ro'yxatdan o'tish**: yangi foydalanuvchi «📱 Raqamni yuborish» tugmasi orqali o'z raqamini yubormaguncha botdan foydalana olmaydi. Panel → Narxlar va to'lov → Ro'yxatdan o'tish bo'limida o'chirib qo'yish yoki faqat +998 raqamlarni qabul qilishni yoqish mumkin. Raqamlar **Mijozlar** bo'limida ko'rinadi.
 
 > Click va Payme ishlashi uchun panel **https** manzilda ochiq bo'lishi va `.env` da `PUBLIC_URL` yozilgan bo'lishi kerak. `/pay/...` manzillari login so'ramaydi, ular imzo yoki kalit bilan himoyalangan.
 > Haqiqiy to'lovlarni yoqishdan oldin Payme test kassasida (Test rejimi) va Click test muhitida sinab ko'ring.

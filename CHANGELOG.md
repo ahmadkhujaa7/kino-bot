@@ -1,5 +1,11 @@
 # O'zgarishlar tarixi
 
+## 3.2.0 — Stars botda ro'yxatdan o'tish
+- 📱 Yangi foydalanuvchi «Raqamni yuborish» tugmasi orqali telefon raqamini yuboradi, shundan keyingina botdan foydalanadi
+- Faqat o'z raqami qabul qilinadi; xohlasangiz faqat +998 raqamlar
+- Panelda yoqish/o'chirish (Narxlar va to'lov → Ro'yxatdan o'tish)
+- Raqam mijozlar ro'yxatida, mijoz sahifasida, buyurtma va to'lovlarda ko'rinadi; raqam bo'yicha qidirish
+
 ## 3.1.0 — Stars bot kengaytirildi, panelning yangi dizayni
 - 💎 **Telegram Premium sotish** (3, 6, 12 oy): tariflar panelda, buyurtmani admin bajaradi
 - 👥 **Referal**: shaxsiy havola, do'st har safar to'ldirganda taklif qilganga % bonus
