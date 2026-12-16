@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Admin panel{% endblock %} · Kino bot</title>
+<title>{% block title %}Admin panel{% endblock %}{% if cur_bot %} · {{ cur_bot.title }}{% endif %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=3">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=4">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 </head>
 <body>
 <div class="toasts">
@@ -16,34 +16,65 @@
   {% endfor %}
 </div>
 
-{% if session.admin_id %}
-{% set ep = request.endpoint or '' %}
+{% if admin %}
+{% set ep = (request.endpoint or '').split('.')[-1] %}
+{% set bt = cur_bot.type if cur_bot else None %}
 <div class="mobile-bar">
   <button class="icon-btn" data-nav-toggle>{{ icon('menu') }}</button>
-  <b>🎬 Kino bot</b>
+  <b>{% if cur_bot %}{{ bot_types[bt].icon }} {{ cur_bot.title }}{% else %}🤖 Botlar paneli{% endif %}</b>
 </div>
 <div class="layout">
   <aside class="side">
-    <div class="brand">
-      <div class="logo">🎬</div>
-      <div><b>Kino bot</b><small>{% if bot_username %}@{{ bot_username }}{% else %}Admin panel{% endif %}</small></div>
-    </div>
+    <details class="switcher" {{ 'open' if not cur_bot and my_bots }}>
+      <summary class="brand">
+        <div class="logo">{{ bot_types[bt].icon if cur_bot else '🤖' }}</div>
+        <div class="grow">
+          <b>{{ cur_bot.title if cur_bot else 'Botlar paneli' }}</b>
+          <small>{% if cur_bot %}{% if bot_username %}@{{ bot_username }}{% else %}{{ bot_types[bt].title }}{% endif %}{% else %}Botni tanlang{% endif %}</small>
+        </div>
+        <span class="chev">▾</span>
+      </summary>
+      <div class="switch-list">
+        {% for b in my_bots %}
+        <a href="{{ url_for('b.dashboard', bot_id=b.id) }}" class="{{ 'on' if cur_bot and cur_bot.id == b.id }}">
+          <span>{{ bot_types[b.type].icon }}</span><span class="grow">{{ b.title }}<small>{{ bot_types[b.type].title }}{% if not b.is_active %} · o'chiq{% endif %}</small></span>
+        </a>
+        {% endfor %}
+        <a href="{{ url_for('bots_page') }}" class="all">{{ icon('dash') }} <span class="grow">Barcha botlar{% if admin.is_super %} · qo'shish{% endif %}</span></a>
+      </div>
+    </details>
+
     <nav class="nav">
+      {% if cur_bot %}
       <div class="nav-label">Asosiy</div>
-      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">{{ icon('dash') }} Statistika</a>
-      <a href="{{ url_for('movies') }}" class="{{ 'active' if ep in ('movies', 'movie_edit') }}">{{ icon('film') }} Kinolar</a>
-      <a href="{{ url_for('movie_add') }}" class="{{ 'active' if ep == 'movie_add' }}">{{ icon('plus') }} Kino qo'shish</a>
+      <a href="{{ url_for('b.dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">{{ icon('dash') }} Statistika</a>
+      {% if bt == 'kino' %}
+      <a href="{{ url_for('b.movies') }}" class="{{ 'active' if ep in ('movies', 'movie_edit') }}">{{ icon('film') }} Kinolar</a>
+      <a href="{{ url_for('b.movie_add') }}" class="{{ 'active' if ep == 'movie_add' }}">{{ icon('plus') }} Kino qo'shish</a>
+      {% elif bt == 'stars' %}
+      <a href="{{ url_for('b.st_orders') }}" class="{{ 'active' if ep.startswith('st_order') }}">{{ icon('star') }} Buyurtmalar</a>
+      <a href="{{ url_for('b.st_topups') }}" class="{{ 'active' if ep.startswith('st_topup') }}">{{ icon('download') }} To'lovlar</a>
+      <a href="{{ url_for('b.st_customers') }}" class="{{ 'active' if ep.startswith('st_customer') }}">{{ icon('users') }} Mijozlar</a>
+      <a href="{{ url_for('b.st_shop') }}" class="{{ 'active' if ep.startswith('st_shop') or ep.startswith('st_package') }}">{{ icon('sliders') }} Narxlar va to'lov</a>
+      {% endif %}
       <div class="nav-label">Auditoriya</div>
-      <a href="{{ url_for('broadcasts') }}" class="{{ 'active' if ep.startswith('broadcast') }}">{{ icon('mega') }} Reklama va xabarlar</a>
-      <a href="{{ url_for('channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
-      <a href="{{ url_for('premium') }}" class="{{ 'active' if ep.startswith('premium') or ep.startswith('tariff') or ep.startswith('payment') }}">{{ icon('star') }} Premium</a>
-      <div class="nav-label">Tizim</div>
-      <a href="{{ url_for('settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ icon('sliders') }} Sozlamalar</a>
+      <a href="{{ url_for('b.broadcasts') }}" class="{{ 'active' if ep.startswith('broadcast') }}">{{ icon('mega') }} Reklama va xabarlar</a>
+      <a href="{{ url_for('b.channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
+      {% if bt == 'kino' %}
+      <a href="{{ url_for('b.premium') }}" class="{{ 'active' if ep.startswith('premium') or ep.startswith('tariff') or ep.startswith('payment') }}">{{ icon('star') }} Premium</a>
+      {% endif %}
+      <a href="{{ url_for('b.settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ icon('pen') }} Bot sozlamalari</a>
+      {% endif %}
+      <div class="nav-label">Platforma</div>
+      <a href="{{ url_for('bots_page') }}" class="{{ 'active' if ep.startswith('bot') and not cur_bot }}">{{ icon('dash') }} Botlar</a>
+      {% if admin.is_super %}
+      <a href="{{ url_for('admins_page') }}" class="{{ 'active' if ep.startswith('admin') }}">{{ icon('users') }} Adminlar</a>
       <a href="{{ url_for('system') }}" class="{{ 'active' if ep.startswith('system') }}">{{ icon('refresh') }} Yangilanish</a>
+      {% endif %}
     </nav>
     <div class="side-foot">
-      <div class="avatar">{{ session.admin_name[:1]|upper }}</div>
-      <div class="who">{{ session.admin_name }}<small>Administrator</small></div>
+      <a href="{{ url_for('account') }}" class="avatar" title="Profil">{{ admin.username[:1]|upper }}</a>
+      <a href="{{ url_for('account') }}" class="who">{{ admin.username }}<small>{{ 'Bosh admin' if admin.is_super else 'Admin' }}</small></a>
       <form method="post" action="{{ url_for('logout') }}" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="icon-btn" title="Chiqish">{{ icon('logout') }}</button>
@@ -57,7 +88,7 @@
 {% else %}
   {% block guest %}{% endblock %}
 {% endif %}
-<script src="{{ url_for('static', filename='app.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=4"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

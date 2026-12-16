@@ -29,7 +29,7 @@
             <small>{{ t.days }} kun · <b>{{ t.stars|num }} ⭐</b> · {{ t.sold }} marta sotilgan{% if t.description %} · {{ t.description }}{% endif %}</small>
             <details style="margin-top:8px">
               <summary class="muted" style="font-size:13px">{{ icon('edit') }} Tahrirlash</summary>
-              <form method="post" action="{{ url_for('tariff_save') }}" style="margin-top:10px">
+              <form method="post" action="{{ url_for('b.tariff_save') }}" style="margin-top:10px">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="id" value="{{ t.id }}">
                 {% set t_ = t %}{% include "_tariff_fields.html" %}
@@ -38,11 +38,11 @@
             </details>
           </div>
           <div class="row" style="gap:6px;flex-wrap:nowrap">
-            <form method="post" action="{{ url_for('tariff_action', tid=t.id, action='toggle') }}" class="inline">
+            <form method="post" action="{{ url_for('b.tariff_action', tid=t.id, action='toggle') }}" class="inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn sm {{ 'ghost' if t.is_active else 'success' }}">{{ "To'xtatish" if t.is_active else 'Sotuvga' }}</button>
             </form>
-            <form method="post" action="{{ url_for('tariff_action', tid=t.id, action='delete') }}" class="inline" data-confirm="«{{ t.name }}» tarifi o'chirilsinmi?">
+            <form method="post" action="{{ url_for('b.tariff_action', tid=t.id, action='delete') }}" class="inline" data-confirm="«{{ t.name }}» tarifi o'chirilsinmi?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
             </form>
@@ -69,7 +69,7 @@
           <td class="title-cell"><b>{{ u.full_name }}</b><small>{% if u.username %}@{{ u.username }} · {% endif %}<code>{{ u.id }}</code></small></td>
           <td>{{ u.premium_until|dt }}</td>
           <td class="actions">
-            <form method="post" action="{{ url_for('premium_revoke', uid=u.id) }}" class="inline" data-confirm="{{ u.full_name }} premiumi bekor qilinsinmi? (Stars qaytarilmaydi)">
+            <form method="post" action="{{ url_for('b.premium_revoke', uid=u.id) }}" class="inline" data-confirm="{{ u.full_name }} premiumi bekor qilinsinmi? (Stars qaytarilmaydi)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn sm ghost">Bekor qilish</button>
             </form>
@@ -98,7 +98,7 @@
           <td class="actions">
             {% if p.status == 'refunded' %}<span class="badge b-off">Qaytarilgan</span>
             {% else %}
-            <form method="post" action="{{ url_for('payment_refund', pid=p.id) }}" class="inline"
+            <form method="post" action="{{ url_for('b.payment_refund', pid=p.id) }}" class="inline"
                   data-confirm="{{ ('%s ⭐ foydalanuvchiga qaytarilsinmi? Premium muddati %s kunga qisqaradi.'|format(p.stars, p.days)) if p.source == 'stars' else 'Sovg‘a premium bekor qilinsinmi?' }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn sm ghost">{{ 'Qaytarish' if p.source == 'stars' else 'Bekor' }}</button>
@@ -117,7 +117,7 @@
   <div>
     <div class="card">
       <h2 style="margin-bottom:14px">{{ icon('plus') }} Yangi tarif</h2>
-      <form method="post" action="{{ url_for('tariff_save') }}">
+      <form method="post" action="{{ url_for('b.tariff_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% set t_ = {'name': '', 'days': 30, 'stars': '', 'description': '', 'sort': 0} %}{% include "_tariff_fields.html" %}
         <button class="btn block">{{ icon('plus') }} Qo'shish</button>
@@ -127,7 +127,7 @@
 
     <div class="card">
       <h2 style="margin-bottom:14px">{{ icon('gift') }} Premium sovg'a qilish</h2>
-      <form method="post" action="{{ url_for('premium_grant') }}">
+      <form method="post" action="{{ url_for('b.premium_grant') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field"><label for="g-uid">Telegram ID</label><input type="text" id="g-uid" name="user_id" inputmode="numeric" placeholder="123456789" required></div>
         <div class="field"><label for="g-days">Necha kun</label><input type="text" id="g-days" name="days" inputmode="numeric" value="30" required></div>
@@ -138,7 +138,7 @@
 
     <div class="card">
       <h2 style="margin-bottom:14px">{{ icon('pen') }} Bot matnlari</h2>
-      <form method="post" action="{{ url_for('premium_texts') }}">
+      <form method="post" action="{{ url_for('b.premium_texts') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field"><label for="pt">/premium xabari</label><textarea id="pt" name="premium_text" rows="5">{{ texts.premium_text }}</textarea></div>
         <div class="field"><label for="tt">/terms — foydalanish shartlari</label><textarea id="tt" name="terms_text" rows="7">{{ texts.terms_text }}</textarea>

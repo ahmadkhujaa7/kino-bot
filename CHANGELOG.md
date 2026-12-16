@@ -1,5 +1,18 @@
 # O'zgarishlar tarixi
 
+## 3.0.0 — bir nechta bot bitta panelda
+- 🤖 **Ko'p botli platforma**: botlar paneldan token bilan qo'shiladi, har biri alohida jarayonda ishlaydi
+- Har bir botning bazasi, foydalanuvchilari, reklamalari, kanallari va fayllari **alohida** saqlanadi
+- Sidebar'da bot almashtirgich; sahifalar /b/<id>/... manzilida
+- 👥 **Adminlar va ruxsatlar**: bosh admin (hammasi) va oddiy admin (faqat belgilangan botlar)
+- ⭐ **Stars sotuvchi bot**: paketlar yoki ixtiyoriy miqdor, qabul qiluvchi @username, balans,
+  buyurtmalar (admin qo'lda bajaradi), majburiy obuna va reklama
+- 💳 Balansni to'ldirish: karta + chek (panelda tasdiqlash), **Click** va **Payme** (avtomatik, webhook)
+- Panel: buyurtmalar navbati, cheklar, mijozlar va balans tarixi, narxlar va to'lov sozlamalari
+- Har bir botning Telegram adminlari paneldan belgilanadi (.env dagi ADMIN_IDS — zaxira)
+- Zaxira nusxa endi barcha bazalarni bitta zip'ga oladi
+- 2.x dan avtomatik ko'chish: mavjud kino bot 1-bot bo'lib qoladi, eski adminlar bosh admin bo'ladi
+
 ## 2.3.0
 - 📨 **Zayavkali kanallar**: kanal qo'shishda «Zayavka» tanlansa, bot o'zi zayavkali havola yaratadi
 - Qo'shilish so'rovi yuborgan foydalanuvchi obuna bo'lgan hisoblanadi (so'rovni qabul qilish shart emas)

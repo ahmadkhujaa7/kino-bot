@@ -22,6 +22,7 @@ import tarfile
 import tempfile
 import time
 import traceback
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -69,6 +70,17 @@ def _branch() -> str:
 
 def _db_path() -> Path:
     return Path(os.getenv("DB_PATH", str(ROOT / "kino.db")))
+
+
+def _all_databases() -> dict[str, Path]:
+    """Zaxiralanadigan barcha bazalar: zip ichidagi nomi → fayl.
+    legacy.db — birinchi kino bot (DB_PATH), panel.db — platforma, bots/<id>/bot.db — qolgan botlar."""
+    files = {"legacy.db": _db_path(), "panel.db": Path(os.getenv("PANEL_DB", str(ROOT / "panel.db")))}
+    bots_dir = Path(os.getenv("BOTS_DIR", str(ROOT / "data" / "bots")))
+    if bots_dir.exists():
+        for f in sorted(bots_dir.glob("*/bot.db")):
+            files[f"bots/{f.parent.name}/bot.db"] = f
+    return {k: v for k, v in files.items() if v.exists()}
 
 
 def git(*args, timeout: int = 60, check: bool = True) -> str:
@@ -166,7 +178,7 @@ def take_request() -> dict | None:
 def list_backups() -> list[dict]:
     if not BACKUPS.exists():
         return []
-    files = sorted(BACKUPS.glob("*.db"), key=lambda p: p.stat().st_mtime, reverse=True)
+    files = sorted([*BACKUPS.glob("*.zip"), *BACKUPS.glob("*.db")], key=lambda p: p.stat().st_mtime, reverse=True)
     return [{"name": p.name, "size": p.stat().st_size,
              "time": datetime.fromtimestamp(p.stat().st_mtime).strftime("%d.%m.%Y %H:%M")} for p in files]
 
@@ -174,14 +186,20 @@ def list_backups() -> list[dict]:
 # ---------------- Zaxira nusxa ----------------
 
 def backup_db(tag: str) -> Path | None:
-    src = _db_path()
-    if not src.exists():
+    """Barcha bazalarni bitta zip'ga zaxiralaydi (botlar ishlab turganda ham izchil nusxa)."""
+    dbs = _all_databases()
+    if not dbs:
         return None
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    dst = BACKUPS / f"kino-{datetime.now():%Y%m%d-%H%M%S}-{tag}.db"
-    with sqlite3.connect(src, timeout=30) as s, sqlite3.connect(dst) as d:
-        s.backup(d)  # bot ishlayotgan paytda ham to'g'ri (izchil) nusxa
-    for old in sorted(BACKUPS.glob("*.db"), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_BACKUPS:]:
+    dst = BACKUPS / f"kino-{datetime.now():%Y%m%d-%H%M%S}-{tag}.zip"
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, src in dbs.items():
+            copy = Path(tmp) / name.replace("/", "_")
+            with sqlite3.connect(src, timeout=30) as s, sqlite3.connect(copy) as d:
+                s.backup(d)
+            z.write(copy, name)
+    old_files = sorted([*BACKUPS.glob("*.zip"), *BACKUPS.glob("*.db")], key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in old_files[KEEP_BACKUPS:]:
         old.unlink(missing_ok=True)
     return dst
 
@@ -210,9 +228,14 @@ def _pip_install(req: Path) -> None:
 def _selftest(code_dir: Path, db_backup: Path | None) -> None:
     work = Path(tempfile.mkdtemp(prefix="kino-selftest-"))
     try:
-        env = {**os.environ, "DB_PATH": str(work / "test.db"), "MEDIA_DIR": str(work / "media"), "KINO_SELFTEST": "1"}
-        if db_backup:
-            shutil.copy(db_backup, work / "test.db")  # migratsiyalar haqiqiy bazada emas, nusxada sinaladi
+        # migratsiyalar haqiqiy bazalarda emas, ularning nusxalarida sinaladi
+        env = {**os.environ, "DB_PATH": str(work / "legacy.db"), "PANEL_DB": str(work / "panel.db"),
+               "BOTS_DIR": str(work / "bots"), "MEDIA_DIR": str(work / "media"), "KINO_SELFTEST": "1"}
+        if db_backup and db_backup.suffix == ".zip":
+            with zipfile.ZipFile(db_backup) as z:
+                z.extractall(work)
+        elif db_backup:
+            shutil.copy(db_backup, work / "legacy.db")
         if (ROOT / ".env").exists():
             shutil.copy(ROOT / ".env", code_dir / ".env")
         script = "selftest.py" if (code_dir / "selftest.py").exists() else None

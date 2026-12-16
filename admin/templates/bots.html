@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Botlar{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Botlar</h1><p>Har bir bot o'z bazasi, foydalanuvchilari va reklamalari bilan alohida ishlaydi</p></div>
+</div>
+
+<div class="grid {{ 'g-main' if admin.is_super else '' }}" style="align-items:start">
+  <div>
+    {% if items %}
+    <div class="bot-cards">
+      {% for it in items %}{% set b = it.bot %}
+      <div class="bot-card">
+        <div class="top">
+          <div class="ico">{{ bot_types[b.type].icon }}</div>
+          <div style="flex:1;min-width:0">
+            <b style="font-size:16px">{{ b.title }}</b>
+            <div class="muted" style="font-size:13px">{% if b.username %}@{{ b.username }} · {% endif %}{{ bot_types[b.type].title }}</div>
+          </div>
+        </div>
+        <span class="badge {{ it.status[0] }}" style="align-self:flex-start">{{ it.status[1] }}</span>
+        <div class="nums"><div><b>{{ it.users|num }}</b>foydalanuvchi</div><div><b>+{{ it.today|num }}</b>bugun</div></div>
+        <div class="acts">
+          <a class="btn sm" href="{{ url_for('b.dashboard', bot_id=b.id) }}">Boshqarish →</a>
+          {% if admin.is_super %}
+          <form method="post" action="{{ url_for('bot_toggle', bot_id=b.id) }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm ghost">{{ "To'xtatish" if b.is_active else 'Yoqish' }}</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if admin.is_super %}
+        <details>
+          <summary class="muted" style="font-size:13px">{{ icon('edit') }} Nomi, tokeni, o'chirish</summary>
+          <form method="post" action="{{ url_for('bot_edit', bot_id=b.id) }}" style="margin-top:10px;display:grid;gap:8px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="title" value="{{ b.title }}" placeholder="Panel'dagi nomi">
+            <input type="password" name="token" placeholder="Yangi token (o'zgartirmasangiz bo'sh qoldiring)" autocomplete="off">
+            <div><button class="btn sm">Saqlash</button></div>
+          </form>
+          <form method="post" action="{{ url_for('bot_delete', bot_id=b.id) }}" style="margin-top:10px"
+                data-confirm="«{{ b.title }}» paneldan o'chirilsinmi? Bot to'xtaydi. Ma'lumotlari serverda saqlanib qoladi.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm danger">{{ icon('trash') }} Paneldan o'chirish</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card"><div class="empty"><div class="big">🤖</div>
+      {% if admin.is_super %}Hali bot yo'q. Yonidagi formadan birinchisini qo'shing.{% else %}Sizga hali birorta bot biriktirilmagan. Bosh adminga murojaat qiling.{% endif %}
+    </div></div>
+    {% endif %}
+  </div>
+
+  {% if admin.is_super %}
+  <div class="card">
+    <h2 style="margin-bottom:14px">{{ icon('plus') }} Bot qo'shish</h2>
+    <form method="post" action="{{ url_for('bot_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span class="lbl">Bot turi</span>
+      <div class="type-pick">
+        <label><input type="radio" name="type" value="kino" checked><span class="e">🎬</span>Kino bot<small>Kod bo'yicha kino, premium</small></label>
+        <label><input type="radio" name="type" value="stars"><span class="e">⭐</span>Stars sotuvchi<small>Balans, buyurtmalar, to'lovlar</small></label>
+      </div>
+      <div class="field">
+        <label for="tk">Bot tokeni</label>
+        <input type="password" id="tk" name="token" placeholder="123456789:AAH..." required autocomplete="off">
+        <div class="hint">@BotFather → /newbot (yoki /mybots → API Token).</div>
+      </div>
+      <div class="field">
+        <label for="tt">Panel'dagi nomi <span class="muted" style="font-weight:400">(ixtiyoriy)</span></label>
+        <input type="text" id="tt" name="title" placeholder="Botning o'z nomi olinadi">
+      </div>
+      <button class="btn block">{{ icon('plus') }} Qo'shish</button>
+    </form>
+    <div class="note" style="margin:16px 0 0">{{ icon('shield') }}<span>Bot qo'shilgach bir necha soniyada o'zi ishga tushadi. Har bir botning bazasi alohida: ma'lumotlar aralashmaydi.</span></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

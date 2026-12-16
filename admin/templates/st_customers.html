@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Mijozlar{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Mijozlar</h1><p>Balanslar va xaridlar tarixi</p></div></div>
+<div class="card">
+  <form method="get" class="row" style="margin-bottom:14px">
+    <div class="search">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="ID, @username yoki ism"></div>
+    <button class="btn ghost">Qidirish</button>
+  </form>
+  {% if rows %}
+  <div style="overflow-x:auto">
+  <table class="tbl">
+    <thead><tr><th>Mijoz</th><th>Balans</th><th class="hide-m">Sotib olgan</th><th class="hide-m">Qo'shilgan</th><th></th></tr></thead>
+    <tbody>
+    {% for u in rows %}
+    <tr>
+      <td class="title-cell"><b>{{ u.full_name }}</b><small>{% if u.username %}@{{ u.username }} · {% endif %}<code>{{ u.id }}</code></small></td>
+      <td><b>{{ u.balance|num }}</b> so'm</td>
+      <td class="hide-m">⭐ {{ u.bought|num }}</td>
+      <td class="hide-m muted">{{ u.joined_at|dt('%d.%m.%Y') }}</td>
+      <td class="actions"><a class="btn sm ghost" href="{{ url_for('b.st_customer', uid=u.id) }}">Ochish</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty"><div class="big">👥</div>{{ 'Topilmadi' if q else "Hali mijoz yo'q" }}</div>{% endif %}
+</div>
+{% endblock %}

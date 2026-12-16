@@ -22,12 +22,12 @@
           <div class="row" style="gap:14px;margin-top:6px;font-size:13px">
             <span>📨 <b>{{ c.req_total|num }}</b> zayavka</span>
             <span class="muted">bugun +{{ c.req_today|num }}</span>
-            <a href="{{ url_for('channel_stats', cid=c.id) }}">{{ icon('trend') }} Statistika va havolalar →</a>
+            <a href="{{ url_for('b.channel_stats', cid=c.id) }}">{{ icon('trend') }} Statistika va havolalar →</a>
           </div>
           {% endif %}
           <details style="margin-top:8px">
             <summary class="muted" style="font-size:13px">{{ icon('edit') }} Tahrirlash</summary>
-            <form method="post" action="{{ url_for('channel_edit', cid=c.id) }}" style="margin-top:10px;display:grid;gap:8px">
+            <form method="post" action="{{ url_for('b.channel_edit', cid=c.id) }}" style="margin-top:10px;display:grid;gap:8px">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="text" name="title" value="{{ c.title }}" placeholder="Tugmadagi nom">
               {% if c.join_request %}<input type="hidden" name="invite_link" value="{{ c.invite_link }}">
@@ -37,11 +37,11 @@
           </details>
         </div>
         <div class="row" style="gap:6px;flex-wrap:nowrap">
-          <form method="post" action="{{ url_for('channel_toggle', cid=c.id) }}" class="inline">
+          <form method="post" action="{{ url_for('b.channel_toggle', cid=c.id) }}" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn sm {{ 'ghost' if c.is_active else 'success' }}">{{ "O'chirish" if c.is_active else 'Yoqish' }}</button>
           </form>
-          <form method="post" action="{{ url_for('channel_delete', cid=c.id) }}" class="inline" data-confirm="«{{ c.title }}» ro'yxatdan o'chirilsinmi?">
+          <form method="post" action="{{ url_for('b.channel_delete', cid=c.id) }}" class="inline" data-confirm="«{{ c.title }}» ro'yxatdan o'chirilsinmi?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
           </form>
@@ -57,7 +57,7 @@
   <div class="card">
     <h2 style="margin-bottom:16px">{{ icon('plus') }} Kanal qo'shish</h2>
     <div class="note">{{ icon('shield') }}<span>Avval botni kanalga <b>admin</b> qilib qo'shing — aks holda bot obunani tekshira olmaydi.</span></div>
-    <form method="post" action="{{ url_for('channel_add') }}" id="ch-form">
+    <form method="post" action="{{ url_for('b.channel_add') }}" id="ch-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="kind" id="kind" value="request">
       <div class="tabs" data-kind-tabs style="display:flex">

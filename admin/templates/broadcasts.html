@@ -3,7 +3,7 @@
 {% block content %}
 <div class="topbar">
   <div><h1>Reklama va xabarlar</h1><p>Barcha foydalanuvchilarga matn, rasm, video yoki kanal postini tugmalar bilan yuboring</p></div>
-  <a class="btn" href="{{ url_for('broadcast_new') }}">{{ icon('send') }} Yangi xabar</a>
+  <a class="btn" href="{{ url_for('b.broadcast_new') }}">{{ icon('send') }} Yangi xabar</a>
 </div>
 
 <div class="card">
@@ -23,7 +23,7 @@
       <td>{% include "_bc_status.html" %}</td>
       <td class="hide-m">{{ b.sent|num }} / {{ b.total|num }}{% if b.failed %} <span class="muted">({{ b.failed|num }} xato)</span>{% endif %}</td>
       <td class="hide-m muted">{{ b.created_at|dt }}</td>
-      <td class="actions"><a class="btn sm ghost" href="{{ url_for('broadcast_view', bid=b.id) }}">Ochish</a></td>
+      <td class="actions"><a class="btn sm ghost" href="{{ url_for('b.broadcast_view', bid=b.id) }}">Ochish</a></td>
     </tr>
     {% endfor %}
     </tbody>
@@ -31,7 +31,7 @@
   </div>
   {% else %}
   <div class="empty"><div class="big">📣</div>Hali xabar yuborilmagan.<br><br>
-    <a class="btn" href="{{ url_for('broadcast_new') }}">{{ icon('send') }} Birinchi xabarni yuborish</a></div>
+    <a class="btn" href="{{ url_for('b.broadcast_new') }}">{{ icon('send') }} Birinchi xabarni yuborish</a></div>
   {% endif %}
 </div>
 {% endblock %}

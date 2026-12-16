@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Adminlar{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Adminlar va ruxsatlar</h1><p>Bosh admin hamma botni boshqaradi. Oddiy admin — faqat belgilangan botlarni.</p></div></div>
+
+<div class="grid g-main" style="align-items:start">
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('users') }} Adminlar</h2><span class="muted">{{ rows|length }} ta</span></div>
+    <ul class="list">
+      {% for r in rows %}{% set a = r.a %}
+      <li style="align-items:flex-start">
+        <div class="avatar" style="width:38px;height:38px;font-size:14px">{{ a.username[:1]|upper }}</div>
+        <div class="grow">
+          <div class="row" style="gap:8px"><b>{{ a.username }}</b>
+            {% if a.is_super %}<span class="badge b-run">Bosh admin</span>{% endif %}
+            {% if a.id == admin.id %}<span class="badge b-off">Siz</span>{% endif %}</div>
+          <small>{% if a.is_super %}Barcha botlar{% else %}
+            {% for b in bots if b.id in r.bots %}{{ bot_types[b.type].icon }} {{ b.title }}{{ ', ' if not loop.last }}{% else %}Hech qaysi bot biriktirilmagan{% endfor %}{% endif %}</small>
+          <details style="margin-top:8px">
+            <summary class="muted" style="font-size:13px">{{ icon('edit') }} Ruxsatlar va parol</summary>
+            <form method="post" action="{{ url_for('admin_edit', admin_id=a.id) }}" style="margin-top:10px">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="switch" style="margin-bottom:10px"><input type="checkbox" name="is_super" value="1" {{ 'checked' if a.is_super }}><span class="tg"></span>Bosh admin (hamma narsa)</label>
+              <span class="lbl" style="font-size:13px">Boshqaradigan botlari</span>
+              <div class="checks" style="margin-bottom:10px">
+                {% for b in bots %}<label><input type="checkbox" name="bots" value="{{ b.id }}" {{ 'checked' if b.id in r.bots }}>{{ bot_types[b.type].icon }} {{ b.title }}</label>{% endfor %}
+              </div>
+              <input type="password" name="password" placeholder="Yangi parol (o'zgartirmasangiz bo'sh)" autocomplete="new-password" style="margin-bottom:8px">
+              <button class="btn sm">Saqlash</button>
+            </form>
+          </details>
+        </div>
+        {% if a.id != admin.id %}
+        <form method="post" action="{{ url_for('admin_delete', admin_id=a.id) }}" class="inline" data-confirm="«{{ a.username }}» o'chirilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn-icon red" title="O'chirish">{{ icon('trash') }}</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:14px">{{ icon('plus') }} Yangi admin</h2>
+    <form method="post" action="{{ url_for('admin_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="nu">Login</label><input type="text" id="nu" name="username" required></div>
+      <div class="field"><label for="np">Parol</label><input type="password" id="np" name="password" required minlength="6" autocomplete="new-password"></div>
+      <span class="lbl">Qaysi botlarni boshqaradi</span>
+      <div class="checks" style="margin-bottom:14px">
+        {% for b in bots %}<label><input type="checkbox" name="bots" value="{{ b.id }}">{{ bot_types[b.type].icon }} {{ b.title }}</label>{% else %}<span class="muted">Hali bot yo'q</span>{% endfor %}
+      </div>
+      <label class="switch" style="margin-bottom:16px"><input type="checkbox" name="is_super" value="1"><span class="tg"></span>Bosh admin (barcha botlar, adminlar, yangilash)</label>
+      <button class="btn block">{{ icon('plus') }} Qo'shish</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

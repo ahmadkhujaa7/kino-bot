@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}To'lovlar{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>To'lovlar</h1><p>Karta cheklarini tekshiring. Click va Payme to'lovlari avtomatik tasdiqlanadi.</p></div>
+</div>
+
+<div class="tabbar">
+  {% for k, v in tabs.items() %}
+  <a href="{{ url_for('b.st_topups', tab=k) }}" class="{{ 'on' if tab == k }}">{{ v }}<span class="cnt">{{ counts.get(k, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  {% if rows %}
+  <div style="overflow-x:auto">
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Chek</th><th>Summa</th><th class="hide-m">Mijoz</th><th class="hide-m">Sana</th><th></th></tr></thead>
+    <tbody>
+    {% for t in rows %}
+    <tr>
+      <td><span class="chip">#{{ t.id }}</span><div class="muted" style="font-size:12px;margin-top:4px">{{ methods[t.method] }}</div></td>
+      <td>{% if t.photo_id %}<a href="{{ url_for('b.st_cheque', tid=t.id) }}" target="_blank" rel="noopener"><img class="cheque-thumb" src="{{ url_for('b.st_cheque', tid=t.id) }}" alt="chek" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📄 Ochish',className:'muted'}))"></a>
+          {% elif t.ext_id %}<code style="font-size:11px">{{ t.ext_id[:14] }}</code>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td><b>{{ t.amount|num }} so'm</b></td>
+      <td class="hide-m title-cell"><a href="{{ url_for('b.st_customer', uid=t.user_id) }}"><b>{{ t.full_name or t.user_id }}</b></a><small>{% if t.username %}@{{ t.username }} · {% endif %}balans {{ (t.balance or 0)|num }}</small></td>
+      <td class="hide-m muted">{{ t.created_at|dt('%d.%m %H:%M') }}{% if t.processed_at %}<br><small>→ {{ t.processed_at|dt('%d.%m %H:%M') }} · {{ t.processed_by }}</small>{% endif %}</td>
+      <td class="actions">
+        {% if t.status == 'pending' %}
+        <form method="post" action="{{ url_for('b.st_topup_approve', tid=t.id) }}" class="inline-form" data-confirm="Balansga qo'shilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="text" name="amount" value="{{ t.amount }}" inputmode="numeric" title="Chekdagi haqiqiy summa">
+          <button class="btn sm success">{{ icon('check') }} Tasdiqlash</button>
+        </form>
+        <details style="margin-top:6px">
+          <summary class="muted" style="font-size:12px">Rad etish</summary>
+          <form method="post" action="{{ url_for('b.st_topup_reject', tid=t.id) }}" class="inline-form" style="margin-top:6px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="reason" placeholder="Sabab: chek noto'g'ri">
+            <button class="btn sm danger">Rad etish</button>
+          </form>
+        </details>
+        {% elif t.status == 'rejected' %}<span class="badge b-err">Rad etilgan</span>{% if t.reason %}<div class="muted" style="font-size:12px">{{ t.reason }}</div>{% endif %}
+        {% elif t.status == 'approved' %}<span class="badge b-ok">Tasdiqlangan</span>
+        {% else %}<span class="badge b-off">{{ 'Bekor qilingan' if t.status == 'cancelled' else 'To‘lanmagan' }}</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="big">{{ '🎉' if tab == 'pending' else '💳' }}</div>{{ "Tekshiriladigan chek yo'q" if tab == 'pending' else "Bu bo'limda hech narsa yo'q" }}</div>
+  {% endif %}
+</div>
+{% endblock %}

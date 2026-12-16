@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Profil{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Profil</h1><p>{{ admin.username }} · {{ 'Bosh admin' if admin.is_super else 'Admin' }}</p></div></div>
+<form method="post" class="card" style="max-width:460px">
+  <h2 style="margin-bottom:16px">{{ icon('key') }} Parolni o'zgartirish</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="old">Joriy parol</label><input type="password" id="old" name="old" required autocomplete="current-password"></div>
+  <div class="field"><label for="new">Yangi parol</label><input type="password" id="new" name="new" required minlength="6" autocomplete="new-password"></div>
+  <div class="field"><label for="new2">Yangi parolni takrorlang</label><input type="password" id="new2" name="new2" required minlength="6" autocomplete="new-password"></div>
+  <button class="btn">Parolni yangilash</button>
+</form>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Narxlar va to'lov{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Narxlar va to'lov</h1><p>Paketlar, karta, Click va Payme sozlamalari</p></div></div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('star') }} Paketlar</h2><span class="muted">{{ packages|length }} ta</span></div>
+      {% if packages %}
+      <ul class="list">
+        {% for p in packages %}
+        <li>
+          <div class="avatar" style="width:38px;height:38px;background:linear-gradient(135deg,#fbbf24,#f59e0b);{{ '' if p.is_active else 'filter:grayscale(1);opacity:.5' }}">⭐</div>
+          <div class="grow"><b>{{ p.stars|num }} Stars — {{ p.price|num }} so'm</b>
+            <small>1 ⭐ = {{ (p.price / p.stars)|round(1) }} so'm{% if not p.is_active %} · sotuvda emas{% endif %}</small>
+            <details style="margin-top:6px"><summary class="muted" style="font-size:12px">{{ icon('edit') }} Tahrirlash</summary>
+              <form method="post" action="{{ url_for('b.st_package_save') }}" class="inline-form" style="margin-top:6px;flex-wrap:wrap">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ p.id }}">
+                <input type="text" name="stars" value="{{ p.stars }}" title="Stars" inputmode="numeric">
+                <input type="text" name="price" value="{{ p.price }}" title="Narx, so'm" inputmode="numeric">
+                <input type="text" name="sort" value="{{ p.sort }}" title="Tartib" inputmode="numeric" style="width:60px">
+                <button class="btn sm">Saqlash</button>
+              </form>
+            </details>
+          </div>
+          <form method="post" action="{{ url_for('b.st_package_action', pid=p.id, action='toggle') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm {{ 'ghost' if p.is_active else 'success' }}">{{ "To'xtatish" if p.is_active else 'Sotuvga' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('b.st_package_action', pid=p.id, action='delete') }}" class="inline" data-confirm="Paket o'chirilsinmi?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn-icon red">{{ icon('trash') }}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty"><div class="big">⭐</div>Hali paket yo'q — botda «Stars sotib olish» bo'sh turadi</div>{% endif %}
+      <form method="post" action="{{ url_for('b.st_package_save') }}" class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="text" name="stars" placeholder="Stars, masalan 100" inputmode="numeric" style="flex:1;min-width:120px" required>
+        <input type="text" name="price" placeholder="Narx, so'm" inputmode="numeric" style="flex:1;min-width:120px" required>
+        <input type="text" name="sort" placeholder="Tartib" inputmode="numeric" style="width:90px">
+        <button class="btn">{{ icon('plus') }} Paket qo'shish</button>
+      </form>
+    </div>
+
+    <form method="post" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h2 style="margin-bottom:14px">{{ icon('sliders') }} Narx va chegaralar</h2>
+      <div class="grid g2" style="gap:0 16px">
+        <div class="field"><label>1 ⭐ narxi (so'm) — ixtiyoriy miqdor uchun</label><input type="text" name="st_price_per_star" value="{{ cfg.st_price_per_star }}" inputmode="numeric">
+          <div class="hint">0 — «Boshqa miqdor» tugmasi o'chiq, faqat paketlar.</div></div>
+        <div class="field"><label>Minimal to'ldirish (so'm)</label><input type="text" name="st_min_topup" value="{{ cfg.st_min_topup }}" inputmode="numeric"></div>
+        <div class="field"><label>Minimal Stars</label><input type="text" name="st_min_stars" value="{{ cfg.st_min_stars }}" inputmode="numeric"></div>
+        <div class="field"><label>Maksimal Stars</label><input type="text" name="st_max_stars" value="{{ cfg.st_max_stars }}" inputmode="numeric"></div>
+      </div>
+
+      <h2 style="margin:10px 0 14px">💳 Karta orqali (chek bilan)</h2>
+      <div class="grid g2" style="gap:0 16px">
+        <div class="field"><label>Karta raqami</label><input type="text" name="st_card_number" value="{{ cfg.st_card_number }}" placeholder="8600 1234 5678 9012"></div>
+        <div class="field"><label>Karta egasi</label><input type="text" name="st_card_owner" value="{{ cfg.st_card_owner }}" placeholder="A. Valiyev"></div>
+      </div>
+      <div class="hint" style="margin:-6px 0 16px">Bo'sh qoldirilsa — karta usuli botda ko'rinmaydi.</div>
+
+      <h2 style="margin:10px 0 10px">🔵 Click</h2>
+      <label class="switch" style="margin-bottom:12px"><input type="checkbox" name="click_enabled" value="1" {{ 'checked' if cfg.click_enabled == '1' }}><span class="tg"></span>Click orqali to'lovni yoqish</label>
+      <div class="grid g2" style="gap:0 16px">
+        <div class="field"><label>Service ID</label><input type="text" name="click_service_id" value="{{ cfg.click_service_id }}"></div>
+        <div class="field"><label>Merchant ID</label><input type="text" name="click_merchant_id" value="{{ cfg.click_merchant_id }}"></div>
+      </div>
+      <div class="field"><label>Secret key</label><input type="password" name="click_secret_key" placeholder="{{ '•••••••• (saqlangan — o‘zgartirish uchun yangisini yozing)' if cfg.click_secret_key else 'Click bergan maxfiy kalit' }}" autocomplete="off"></div>
+
+      <h2 style="margin:10px 0 10px">🟢 Payme</h2>
+      <label class="switch" style="margin-bottom:12px"><input type="checkbox" name="payme_enabled" value="1" {{ 'checked' if cfg.payme_enabled == '1' }}><span class="tg"></span>Payme orqali to'lovni yoqish</label>
+      <div class="field"><label>Merchant ID (kassa ID)</label><input type="text" name="payme_merchant_id" value="{{ cfg.payme_merchant_id }}"></div>
+      <div class="field"><label>Kalit (KEY)</label><input type="password" name="payme_key" placeholder="{{ '•••••••• (saqlangan — o‘zgartirish uchun yangisini yozing)' if cfg.payme_key else 'Kassa kaliti (test yoki asosiy)' }}" autocomplete="off"></div>
+      <label class="switch" style="margin-bottom:16px"><input type="checkbox" name="payme_test" value="1" {{ 'checked' if cfg.payme_test == '1' }}><span class="tg"></span>Test rejimi (checkout.test.paycom.uz)</label>
+
+      <h2 style="margin:10px 0 14px">💬 Yordam matni (/help)</h2>
+      <div class="field"><textarea name="st_support_text" rows="3">{{ cfg.st_support_text }}</textarea>
+        <div class="hint">⚠️ <code>@admin</code> o'rniga o'z username'ingizni yozing.</div></div>
+      <button class="btn">{{ icon('check') }} Saqlash</button>
+    </form>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('link') }} Webhook manzillari</h2>
+      {% if not has_public %}
+      <div class="note warn" style="margin-bottom:12px">{{ icon('x') }}<span><code>.env</code> da <b>PUBLIC_URL</b> (panelning https manzili) ko'rsatilmagan — pastdagi manzillar hozirgi brauzer manzilidan olindi. Click va Payme faqat <b>https</b> manzilga ulanadi.</span></div>
+      {% endif %}
+      <span class="lbl" style="font-size:13px">Payme (kassa sozlamalari → Endpoint URL)</span>
+      <div class="webhook"><span>{{ hooks.payme }}</span><button type="button" class="btn-icon" data-copy="{{ hooks.payme }}">{{ icon('copy') }}</button></div>
+      <p class="hint" style="margin-top:0">Hisob (account) maydoni nomi: <code>order_id</code></p>
+      <span class="lbl" style="font-size:13px">Click — Prepare URL</span>
+      <div class="webhook"><span>{{ hooks.click_prepare }}</span><button type="button" class="btn-icon" data-copy="{{ hooks.click_prepare }}">{{ icon('copy') }}</button></div>
+      <span class="lbl" style="font-size:13px">Click — Complete URL</span>
+      <div class="webhook"><span>{{ hooks.click_complete }}</span><button type="button" class="btn-icon" data-copy="{{ hooks.click_complete }}">{{ icon('copy') }}</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('shield') }} Qanday ishlaydi</h2>
+      <ol class="steps">
+        <li><span>Mijoz botda summani kiritadi va usulni tanlaydi.</span></li>
+        <li><span><b>Karta:</b> chek rasmini yuboradi → «To'lovlar» bo'limida tasdiqlaysiz.</span></li>
+        <li><span><b>Click/Payme:</b> to'lov o'tishi bilan balans avtomatik to'ldiriladi.</span></li>
+        <li><span>Mijoz balansdan Stars buyurtma qiladi → «Buyurtmalar»da Stars'ni yuborib «Bajarildi» bosasiz.</span></li>
+      </ol>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,6 +1,9 @@
-"""Web admin panel (Flask).
+"""Web admin panel (Flask) — bir nechta botni bitta paneldan boshqarish.
 
-Ishga tushirish:  python admin/app.py
+Ishga tushirish:  python admin/app.py   (odatda run.py ishga tushiradi)
+
+Har bir botning sahifalari /b/<bot_id>/... manzilida. Joriy botning bazasi har bir so'rovda
+database.use() bilan ulanadi — botlar ma'lumoti aralashmaydi.
 """
 import json
 import re
@@ -18,17 +21,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from flask import (Flask, abort, flash, jsonify, redirect, render_template, request,
+from flask import (Blueprint, Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    send_from_directory, session, url_for)
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import config
 import database as db
+import registry
 import tghtml
 import updater
 from icons import icon
-from config import (ADMIN_IDS, ADMIN_PASSWORD, ADMIN_USERNAME, BOT_TOKEN, MEDIA_DIR, PANEL_HOST,
-                    PANEL_PORT, SECRET_KEY, TZ_OFFSET)
+from config import PANEL_HOST, PANEL_PORT, SECRET_KEY, TZ_OFFSET
 
 app = Flask(__name__)
 app.config.update(
@@ -38,23 +42,26 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7,
     MAX_CONTENT_LENGTH=50 * 1024 * 1024,  # Bot API orqali yuklash limiti — 50 MB
 )
+bp = Blueprint("b", __name__, url_prefix="/b/<int:bot_id>")
+# «python admin/app.py» bilan ishga tushganda ham sahifa modullari (from app import ...) shu modulni olsin
+sys.modules.setdefault("app", sys.modules[__name__])
 PER_PAGE = 25
 PHOTO_EXT = {"jpg", "jpeg", "png", "webp"}
 VIDEO_EXT = {"mp4", "mov", "m4v"}
+BOT_TYPES = registry.BOT_TYPES
 
 
 # ---------------- Boshlang'ich sozlash ----------------
 
 def bootstrap() -> None:
-    db.init_db()
-    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    with db.get_db() as conn:
-        if conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0:
-            if not ADMIN_PASSWORD:
-                sys.exit("Birinchi ishga tushirishda .env faylida ADMIN_PASSWORD ni kiriting")
-            conn.execute("INSERT INTO admins (username, password_hash) VALUES (?, ?)",
-                         (ADMIN_USERNAME, generate_password_hash(ADMIN_PASSWORD)))
-            print(f"Admin yaratildi: {ADMIN_USERNAME}")
+    registry.init()  # 2.x dan ko'chish: kino bot va adminlar (bir marta)
+    for b in registry.list_bots():
+        path = registry.bot_db_path(b)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        registry.bot_media_dir(b).mkdir(parents=True, exist_ok=True)
+        db.init_db(path)
+    if not registry.list_admins():
+        sys.exit("Birinchi ishga tushirishda .env faylida ADMIN_USERNAME va ADMIN_PASSWORD ni kiriting")
     if not SECRET_KEY:
         print("OGOHLANTIRISH: SECRET_KEY berilmagan — har restartda sessiyalar o'chadi")
 
@@ -91,8 +98,19 @@ MAX_FAILS, LOCK_SECONDS = 5, 300
 def login_required(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
-        if not session.get("admin_id"):
+        if not g.get("admin"):
             return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def super_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not g.get("admin"):
+            return redirect(url_for("login", next=request.path))
+        if not g.admin["is_super"]:
+            abort(403)
         return view(*args, **kwargs)
     return wrapper
 
@@ -107,8 +125,11 @@ app.jinja_env.globals.update(csrf_token=csrf_token, icon=icon)
 
 
 @app.before_request
-def check_csrf():
-    if request.method == "POST":
+def load_admin_and_check_csrf():
+    g.admin = registry.get_admin(session["admin_id"]) if session.get("admin_id") else None
+    if session.get("admin_id") and not g.admin:  # admin o'chirilgan
+        session.clear()
+    if request.method == "POST" and not request.path.startswith("/pay/"):  # to'lov webhook'larida CSRF yo'q
         token = request.form.get("csrf_token", "")
         if not token or not secrets.compare_digest(token, session.get("csrf", "")):
             abort(400, "CSRF token noto'g'ri. Sahifani yangilab qayta urinib ko'ring.")
@@ -117,15 +138,69 @@ def check_csrf():
 @app.errorhandler(413)
 def too_large(_):
     flash("Fayl juda katta. Maksimum 50 MB. Kattaroq video uchun «Kanal postidan» usulini tanlang.", "error")
-    return redirect(request.referrer or url_for("dashboard"))
+    return redirect(request.referrer or url_for("home"))
+
+
+@app.errorhandler(403)
+def forbidden(_):
+    return render_template("error.html", code=403, message="Bu sahifaga ruxsatingiz yo'q."), 403
+
+
+# ---------------- Joriy bot (/b/<bot_id>/...) ----------------
+
+@bp.url_value_preprocessor
+def pull_bot(endpoint, values):
+    g.bot_id = values.pop("bot_id")
+
+
+@bp.url_defaults
+def push_bot(endpoint, values):
+    if "bot_id" not in values and g.get("bot_id"):
+        values["bot_id"] = g.bot_id
+
+
+@bp.before_request
+def open_bot():
+    if not g.get("admin"):
+        return redirect(url_for("login", next=request.path))
+    g.bot = registry.get_bot(g.bot_id)
+    if not g.bot:
+        abort(404)
+    if not registry.can_access(g.admin, g.bot_id):
+        abort(403)
+    g.db_token = db.use(registry.bot_db_path(g.bot))
+    g.media_dir = registry.bot_media_dir(g.bot)
+
+
+@bp.teardown_request
+def close_bot(_exc):
+    token = g.pop("db_token", None)
+    if token is not None:
+        db.reset(token)
+
+
+def bot_token() -> str:
+    return g.bot["token"] if g.get("bot") else ""
+
+
+def bot_admin_ids() -> list[int]:
+    """Joriy botning Telegram adminlari (Bot sozlamalari) yoki .env dagi ADMIN_IDS."""
+    raw = db.get_setting("admin_ids") or ""
+    ids = [int(x) for x in raw.replace(" ", "").split(",") if x.strip().lstrip("-").isdigit()]
+    return ids or list(config.ADMIN_IDS)
+
+
+def media_dir() -> Path:
+    g.media_dir.mkdir(parents=True, exist_ok=True)
+    return g.media_dir
 
 
 # ---------------- Telegram Bot API ----------------
 
-def tg(method: str, **params) -> dict:
-    if not BOT_TOKEN:
-        return {"ok": False, "description": "BOT_TOKEN berilmagan"}
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
+def tg_call(token: str, method: str, **params) -> dict:
+    if not token:
+        return {"ok": False, "description": "Bot tokeni berilmagan"}
+    url = f"https://api.telegram.org/bot{token}/{method}"
     data = urllib.parse.urlencode(params).encode()
     try:
         with urllib.request.urlopen(url, data=data, timeout=15) as r:
@@ -139,24 +214,40 @@ def tg(method: str, **params) -> dict:
         return {"ok": False, "description": str(e)}
 
 
-_bot_info: dict = {}
-_bot_info_checked = 0.0
+def tg(method: str, **params) -> dict:
+    """Joriy bot nomidan Bot API so'rovi."""
+    return tg_call(bot_token(), method, **params)
+
+
+_getme_tried: dict[int, float] = {}
 
 
 def bot_info() -> dict:
-    """Bot username/id (keshlanadi; xato bo'lsa 5 daqiqada bir qayta uriniladi)."""
-    global _bot_info_checked
-    if not _bot_info and BOT_TOKEN and time.time() - _bot_info_checked > 300:
-        _bot_info_checked = time.time()
+    """Joriy botning Telegram ID va username'i (bot o'zi ishga tushganda yoziladi; bo'lmasa getMe)."""
+    b = g.get("bot")
+    if not b:
+        return {}
+    if not b["tg_id"] and b["token"] and time.time() - _getme_tried.get(b["id"], 0) > 300:
+        _getme_tried[b["id"]] = time.time()
         me = tg("getMe")
         if me.get("ok"):
-            _bot_info.update(me["result"])
-    return _bot_info
+            registry.set_identity(b["id"], me["result"]["id"], me["result"].get("username", ""))
+            g.bot = registry.get_bot(b["id"])
+            b = g.bot
+    return {"id": b["tg_id"] or 0, "username": b["username"] or ""}
 
 
 @app.context_processor
 def inject_globals():
-    return {"bot_username": bot_info().get("username", "") if session.get("admin_id") else ""}
+    if not g.get("admin"):
+        return {}
+    return {
+        "bot_username": bot_info().get("username", ""),
+        "my_bots": registry.bots_for_admin(g.admin),
+        "cur_bot": g.get("bot"),
+        "bot_types": BOT_TYPES,
+        "admin": g.admin,
+    }
 
 
 LINK_RE = re.compile(
@@ -179,7 +270,7 @@ def verify_post(link: str):
     if not parsed:
         return None, None, "Link noto'g'ri. Masalan: https://t.me/c/1234567890/15 yoki https://t.me/kanal/15"
     chat, msg_id = parsed
-    if not BOT_TOKEN:
+    if not bot_token():
         return chat, msg_id, None
 
     info = tg("getChat", chat_id=chat)
@@ -191,11 +282,12 @@ def verify_post(link: str):
         return None, None, "Bot bu kanalda admin emas. Avval botni kanalga admin qiling."
 
     # Post borligini tekshirish: adminga jimgina nusxalab, darhol o'chiramiz
-    if ADMIN_IDS:
-        res = tg("copyMessage", chat_id=ADMIN_IDS[0], from_chat_id=chat_id, message_id=msg_id,
+    admins = bot_admin_ids()
+    if admins:
+        res = tg("copyMessage", chat_id=admins[0], from_chat_id=chat_id, message_id=msg_id,
                  disable_notification="true")
         if res.get("ok"):
-            tg("deleteMessage", chat_id=ADMIN_IDS[0], message_id=res["result"]["message_id"])
+            tg("deleteMessage", chat_id=admins[0], message_id=res["result"]["message_id"])
         elif "chat not found" not in res.get("description", "").lower():
             return None, None, f"Post topilmadi yoki nusxalab bo'lmaydi: {res.get('description')}"
     return str(chat_id), msg_id, None
@@ -205,8 +297,8 @@ def verify_post(link: str):
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if session.get("admin_id"):
-        return redirect(url_for("dashboard"))
+    if g.get("admin"):
+        return redirect(url_for("home"))
     if request.method == "POST":
         ip = request.headers.get("X-Real-IP") or request.remote_addr or "?"
         fails, locked_until = _failed.get(ip, [0, 0])
@@ -216,8 +308,7 @@ def login():
 
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        with db.get_db() as conn:
-            admin = conn.execute("SELECT * FROM admins WHERE username=?", (username,)).fetchone()
+        admin = registry.get_admin_by_username(username)
 
         if admin and check_password_hash(admin["password_hash"], password):
             _failed.pop(ip, None)
@@ -226,7 +317,7 @@ def login():
             session["admin_id"] = admin["id"]
             session["admin_name"] = admin["username"]
             nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard"))
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("home"))
 
         fails += 1
         _failed[ip] = [fails, time.time() + LOCK_SECONDS if fails >= MAX_FAILS else 0]
@@ -241,11 +332,36 @@ def logout():
     return redirect(url_for("login"))
 
 
-# ---------------- Bosh sahifa ----------------
-
 @app.route("/")
 @login_required
+def home():
+    """Birinchi ruxsat berilgan botga yoki botlar ro'yxatiga."""
+    bots = registry.bots_for_admin(g.admin)
+    if bots:
+        return redirect(url_for("b.dashboard", bot_id=bots[0]["id"]))
+    return redirect(url_for("bots_page"))
+
+
+# ---------------- Bosh sahifa ----------------
+
+KINO_ONLY = {"movies", "movie_add", "movie_edit", "movie_delete", "api_new_code", "premium", "tariff_save",
+             "tariff_action", "premium_grant", "premium_revoke", "payment_refund", "premium_texts"}
+
+
+@bp.before_request
+def check_bot_type():
+    """Kino sahifalari faqat kino botda, Stars sahifalari (st_*) faqat Stars botda ochiladi."""
+    name = (request.endpoint or "").split(".", 1)[-1]
+    if (name in KINO_ONLY and g.bot["type"] != "kino") or (name.startswith("st_") and g.bot["type"] != "stars"):
+        abort(404)
+
+
+@bp.route("/")
+@login_required
 def dashboard():
+    if g.bot["type"] == "stars":
+        import stars_views
+        return stars_views.st_dashboard()
     with db.get_db() as conn:
         top = conn.execute("SELECT * FROM movies ORDER BY views DESC, id DESC LIMIT 5").fetchall()
         latest_users = conn.execute("SELECT * FROM users ORDER BY joined_at DESC LIMIT 6").fetchall()
@@ -266,13 +382,13 @@ def dashboard():
 
 # ---------------- Kinolar ----------------
 
-@app.route("/api/new-code")
+@bp.route("/api/new-code")
 @login_required
 def api_new_code():
     return jsonify(code=db.generate_code())
 
 
-@app.route("/movies")
+@bp.route("/movies")
 @login_required
 def movies():
     q = request.args.get("q", "").strip()
@@ -312,7 +428,7 @@ def read_movie_form(conn, movie_id=None):
     return data, None
 
 
-@app.route("/movies/add", methods=["GET", "POST"])
+@bp.route("/movies/add", methods=["GET", "POST"])
 @login_required
 def movie_add():
     with db.get_db() as conn:
@@ -326,7 +442,7 @@ def movie_add():
                      data["from_chat_id"], data["message_id"]),
                 )
                 flash(f"«{data['title']}» qo'shildi. Kodi: {data['code']}", "success")
-                return redirect(url_for("movie_add") if request.form.get("again") else url_for("movies"))
+                return redirect(url_for("b.movie_add") if request.form.get("again") else url_for("b.movies"))
             flash(err, "error")
             movie = data
         else:
@@ -334,7 +450,7 @@ def movie_add():
     return render_template("movie_form.html", movie=movie, is_edit=False)
 
 
-@app.route("/movies/<int:movie_id>/edit", methods=["GET", "POST"])
+@bp.route("/movies/<int:movie_id>/edit", methods=["GET", "POST"])
 @login_required
 def movie_edit(movie_id):
     with db.get_db() as conn:
@@ -351,19 +467,19 @@ def movie_edit(movie_id):
                      data["from_chat_id"], data["message_id"], movie_id),
                 )
                 flash("O'zgarishlar saqlandi", "success")
-                return redirect(url_for("movies"))
+                return redirect(url_for("b.movies"))
             flash(err, "error")
             movie = {**dict(movie), **data}
     return render_template("movie_form.html", movie=movie, is_edit=True)
 
 
-@app.route("/movies/<int:movie_id>/delete", methods=["POST"])
+@bp.route("/movies/<int:movie_id>/delete", methods=["POST"])
 @login_required
 def movie_delete(movie_id):
     with db.get_db() as conn:
         conn.execute("DELETE FROM movies WHERE id=?", (movie_id,))
     flash("Kino o'chirildi", "success")
-    return redirect(request.referrer or url_for("movies"))
+    return redirect(request.referrer or url_for("b.movies"))
 
 
 # ---------------- Reklama / xabar yuborish ----------------
@@ -386,11 +502,11 @@ def save_media(file):
     if request.form.get("as_document"):
         media_type = "document"
     name = f"{uuid.uuid4().hex}.{ext or 'bin'}"
-    file.save(MEDIA_DIR / name)
-    return media_type, str(MEDIA_DIR / name)
+    file.save(media_dir() / name)
+    return media_type, str(media_dir() / name)
 
 
-@app.route("/broadcasts")
+@bp.route("/broadcasts")
 @login_required
 def broadcasts():
     with db.get_db() as conn:
@@ -398,7 +514,7 @@ def broadcasts():
     return render_template("broadcasts.html", items=rows)
 
 
-@app.route("/broadcasts/new", methods=["GET", "POST"])
+@bp.route("/broadcasts/new", methods=["GET", "POST"])
 @login_required
 def broadcast_new():
     form = {"mode": "compose", "text": "", "post_link": "", "buttons": "[]", "skip_premium": True}
@@ -413,8 +529,8 @@ def broadcast_new():
         row = {"mode": form["mode"], "buttons": json.dumps(buttons or [], ensure_ascii=False), "is_test": int(is_test),
                "skip_premium": int(form["skip_premium"])}
 
-        if is_test and not ADMIN_IDS:
-            err = err or ".env faylida ADMIN_IDS ko'rsatilmagan — test xabar kimga borishini bilmayman"
+        if is_test and not bot_admin_ids():
+            err = err or "Bot sozlamalarida Telegram admin ID kiritilmagan — test xabar kimga borishini bilmayman"
 
         if not err and form["mode"] == "copy":
             chat_id, msg_id, err = verify_post(form["post_link"])
@@ -450,7 +566,7 @@ def broadcast_new():
                                    tuple(row.values())).lastrowid
             flash("Test xabar navbatga qo'yildi — Telegram'ingizni tekshiring" if is_test
                   else "Xabar navbatga qo'yildi. Bot hozir yuborishni boshlaydi", "success")
-            return redirect(url_for("broadcast_view", bid=bid))
+            return redirect(url_for("b.broadcast_view", bid=bid))
     reuse = request.args.get("from", type=int)
     if reuse and request.method == "GET":
         src = db.get_broadcast(reuse)
@@ -459,10 +575,10 @@ def broadcast_new():
                     "post_link": "", "reuse": src, "skip_premium": bool(src["skip_premium"]),
                     "reuse_media_name": Path(src["media_path"]).name if src["media_path"] else ""}
     return render_template("broadcast_form.html", form=form, audience=db.broadcast_audience(),
-                           audience_np=db.broadcast_audience(skip_premium=True), admin_count=len(ADMIN_IDS))
+                           audience_np=db.broadcast_audience(skip_premium=True), admin_count=len(bot_admin_ids()))
 
 
-@app.route("/broadcasts/<int:bid>")
+@bp.route("/broadcasts/<int:bid>")
 @login_required
 def broadcast_view(bid):
     b = db.get_broadcast(bid)
@@ -473,7 +589,7 @@ def broadcast_view(bid):
                            audience=db.broadcast_audience(bool(b["skip_premium"])))
 
 
-@app.route("/broadcasts/<int:bid>/status")
+@bp.route("/broadcasts/<int:bid>/status")
 @login_required
 def broadcast_status(bid):
     b = db.get_broadcast(bid)
@@ -482,7 +598,7 @@ def broadcast_status(bid):
     return jsonify({k: b[k] for k in ("status", "total", "sent", "failed", "error")})
 
 
-@app.route("/broadcasts/<int:bid>/send-all", methods=["POST"])
+@bp.route("/broadcasts/<int:bid>/send-all", methods=["POST"])
 @login_required
 def broadcast_send_all(bid):
     """Test qilingan xabarni hammaga yuborish (nusxa yaratiladi)."""
@@ -495,45 +611,45 @@ def broadcast_send_all(bid):
         new_id = conn.execute(f"INSERT INTO broadcasts ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                               tuple(b[c] for c in cols)).lastrowid
     flash("Xabar barcha foydalanuvchilarga yuborish uchun navbatga qo'yildi", "success")
-    return redirect(url_for("broadcast_view", bid=new_id))
+    return redirect(url_for("b.broadcast_view", bid=new_id))
 
 
-@app.route("/broadcasts/<int:bid>/cancel", methods=["POST"])
+@bp.route("/broadcasts/<int:bid>/cancel", methods=["POST"])
 @login_required
 def broadcast_cancel(bid):
     with db.get_db() as conn:
         conn.execute("UPDATE broadcasts SET status='cancelled', finished_at=CURRENT_TIMESTAMP "
                      "WHERE id=? AND status IN ('pending','running')", (bid,))
     flash("Yuborish to'xtatildi", "success")
-    return redirect(url_for("broadcast_view", bid=bid))
+    return redirect(url_for("b.broadcast_view", bid=bid))
 
 
-@app.route("/broadcasts/<int:bid>/delete", methods=["POST"])
+@bp.route("/broadcasts/<int:bid>/delete", methods=["POST"])
 @login_required
 def broadcast_delete(bid):
     with db.get_db() as conn:
         b = conn.execute("SELECT * FROM broadcasts WHERE id=?", (bid,)).fetchone()
         if b and b["status"] in ("pending", "running"):
             flash("Avval yuborishni to'xtating", "error")
-            return redirect(url_for("broadcast_view", bid=bid))
+            return redirect(url_for("b.broadcast_view", bid=bid))
         conn.execute("DELETE FROM broadcasts WHERE id=?", (bid,))
         if b and b["media_path"]:
             still_used = conn.execute("SELECT 1 FROM broadcasts WHERE media_path=?", (b["media_path"],)).fetchone()
             if not still_used:
                 Path(b["media_path"]).unlink(missing_ok=True)
     flash("Xabar o'chirildi", "success")
-    return redirect(url_for("broadcasts"))
+    return redirect(url_for("b.broadcasts"))
 
 
-@app.route("/media/<path:name>")
+@bp.route("/media/<path:name>")
 @login_required
 def media(name):
-    return send_from_directory(MEDIA_DIR, name)
+    return send_from_directory(media_dir(), name)
 
 
 # ---------------- Majburiy obuna kanallari ----------------
 
-@app.route("/channels")
+@bp.route("/channels")
 @login_required
 def channels():
     with db.get_db() as conn:
@@ -542,7 +658,7 @@ def channels():
             "(SELECT COUNT(*) FROM join_requests j WHERE j.chat_id=c.chat_id) AS req_total, "
             "(SELECT COUNT(*) FROM join_requests j WHERE j.chat_id=c.chat_id AND date(j.created_at)=date('now')) AS req_today "
             "FROM channels c ORDER BY c.id").fetchall()
-    return render_template("channels.html", channels=rows, has_token=bool(BOT_TOKEN))
+    return render_template("channels.html", channels=rows, has_token=bool(bot_token()))
 
 
 def create_join_link(chat_id: str, name: str):
@@ -553,7 +669,7 @@ def create_join_link(chat_id: str, name: str):
     return r["result"]["invite_link"], None
 
 
-@app.route("/channels/add", methods=["POST"])
+@bp.route("/channels/add", methods=["POST"])
 @login_required
 def channel_add():
     chat_id = request.form.get("chat_id", "").strip()
@@ -565,32 +681,32 @@ def channel_add():
         chat_id = "@" + chat_id.split("t.me/", 1)[1].strip("/")
     if not chat_id:
         flash("Kanal ID yoki @username kiriting", "error")
-        return redirect(url_for("channels"))
-    if is_request and not BOT_TOKEN:
-        flash("Zayavkali kanal uchun .env da BOT_TOKEN bo'lishi kerak", "error")
-        return redirect(url_for("channels"))
+        return redirect(url_for("b.channels"))
+    if is_request and not bot_token():
+        flash("Zayavkali kanal uchun bot tokeni kerak", "error")
+        return redirect(url_for("b.channels"))
 
-    if BOT_TOKEN:
+    if bot_token():
         chat = tg("getChat", chat_id=chat_id)
         if not chat.get("ok"):
             flash(f"Kanal topilmadi: {chat.get('description')}. Botni kanalga admin qilib qo'shing.", "error")
-            return redirect(url_for("channels"))
+            return redirect(url_for("b.channels"))
         info = chat["result"]
         member = tg("getChatMember", chat_id=info["id"], user_id=bot_info().get("id", 0)).get("result", {})
         if member.get("status") != "administrator":
             flash("Bot bu kanalda admin emas. Avval botni kanalga admin qiling.", "error")
-            return redirect(url_for("channels"))
+            return redirect(url_for("b.channels"))
         if is_request and not member.get("can_invite_users"):
             flash("Botda «Foydalanuvchilarni taklif qilish» (Invite users via link) huquqi yo'q. "
                   "Kanal sozlamalarida botga shu huquqni bering.", "error")
-            return redirect(url_for("channels"))
+            return redirect(url_for("b.channels"))
         chat_id = str(info["id"])
         title = title or info.get("title", chat_id)
         if is_request:
             invite_link, err = create_join_link(chat_id, "Kino bot")
             if err:
                 flash(err, "error")
-                return redirect(url_for("channels"))
+                return redirect(url_for("b.channels"))
         elif not invite_link:
             invite_link = f"https://t.me/{info['username']}" if info.get("username") else info.get("invite_link", "")
     elif chat_id.startswith("@"):
@@ -599,7 +715,7 @@ def channel_add():
 
     if not title or not invite_link:
         flash("Kanal nomi va havolasi kerak (yopiq kanal uchun taklif havolasini kiriting)", "error")
-        return redirect(url_for("channels"))
+        return redirect(url_for("b.channels"))
 
     with db.get_db() as conn:
         if conn.execute("SELECT 1 FROM channels WHERE chat_id=?", (chat_id,)).fetchone():
@@ -611,10 +727,10 @@ def channel_add():
                 conn.execute("INSERT INTO channel_links (channel_id, invite_link, name) VALUES (?,?,?)",
                              (cid, invite_link, "Asosiy"))
             flash(f"«{title}» kanali qo'shildi" + (" — bot zayavkali havola yaratdi" if is_request else ""), "success")
-    return redirect(url_for("channels"))
+    return redirect(url_for("b.channels"))
 
 
-@app.route("/channels/<int:cid>")
+@bp.route("/channels/<int:cid>")
 @login_required
 def channel_stats(cid):
     with db.get_db() as conn:
@@ -644,7 +760,7 @@ def channel_stats(cid):
                            peak=max([c["value"] for c in chart] + [1]))
 
 
-@app.route("/channels/<int:cid>/links", methods=["POST"])
+@bp.route("/channels/<int:cid>/links", methods=["POST"])
 @login_required
 def channel_link_new(cid):
     with db.get_db() as conn:
@@ -655,7 +771,7 @@ def channel_link_new(cid):
     link, err = create_join_link(ch["chat_id"], name)
     if err:
         flash(err, "error")
-        return redirect(url_for("channel_stats", cid=cid))
+        return redirect(url_for("b.channel_stats", cid=cid))
     make_current = bool(request.form.get("current"))
     with db.get_db() as conn:
         if make_current:
@@ -664,10 +780,10 @@ def channel_link_new(cid):
         conn.execute("INSERT INTO channel_links (channel_id, invite_link, name, is_current) VALUES (?,?,?,?)",
                      (cid, link, name, int(make_current)))
     flash(f"«{name}» havolasi yaratildi" + (" va botda ishlatilmoqda" if make_current else ""), "success")
-    return redirect(url_for("channel_stats", cid=cid))
+    return redirect(url_for("b.channel_stats", cid=cid))
 
 
-@app.route("/channels/<int:cid>/links/<int:lid>/<action>", methods=["POST"])
+@bp.route("/channels/<int:cid>/links/<int:lid>/<action>", methods=["POST"])
 @login_required
 def channel_link_action(cid, lid, action):
     with db.get_db() as conn:
@@ -694,17 +810,17 @@ def channel_link_action(cid, lid, action):
                     flash(f"Bekor qilib bo'lmadi: {r.get('description')}", "error")
         else:
             abort(404)
-    return redirect(url_for("channel_stats", cid=cid))
+    return redirect(url_for("b.channel_stats", cid=cid))
 
-@app.route("/channels/<int:cid>/toggle", methods=["POST"])
+@bp.route("/channels/<int:cid>/toggle", methods=["POST"])
 @login_required
 def channel_toggle(cid):
     with db.get_db() as conn:
         conn.execute("UPDATE channels SET is_active = 1 - is_active WHERE id=?", (cid,))
-    return redirect(url_for("channels"))
+    return redirect(url_for("b.channels"))
 
 
-@app.route("/channels/<int:cid>/edit", methods=["POST"])
+@bp.route("/channels/<int:cid>/edit", methods=["POST"])
 @login_required
 def channel_edit(cid):
     title = request.form.get("title", "").strip()
@@ -719,72 +835,51 @@ def channel_edit(cid):
         flash("Kanal yangilandi", "success")
     else:
         flash("Nom va havola bo'sh bo'lmasin", "error")
-    return redirect(url_for("channels"))
+    return redirect(url_for("b.channels"))
 
 
-@app.route("/channels/<int:cid>/delete", methods=["POST"])
+@bp.route("/channels/<int:cid>/delete", methods=["POST"])
 @login_required
 def channel_delete(cid):
     with db.get_db() as conn:
         conn.execute("DELETE FROM channels WHERE id=?", (cid,))
         conn.execute("DELETE FROM channel_links WHERE channel_id=?", (cid,))
     flash("Kanal o'chirildi", "success")
-    return redirect(url_for("channels"))
+    return redirect(url_for("b.channels"))
 
 
 # ---------------- Sozlamalar ----------------
 
-@app.route("/settings", methods=["GET", "POST"])
+@bp.route("/settings", methods=["GET", "POST"])
 @login_required
 def settings():
-    with db.get_db() as conn:
-        if request.method == "POST":
-            action = request.form.get("action")
-            if action == "bot":
-                welcome = request.form.get("welcome_text", "").strip()
-                if not welcome:
-                    flash("Start xabari bo'sh bo'lmasin", "error")
-                elif problems := tghtml.check(welcome):
-                    flash("Start xabarida xato: " + "; ".join(problems), "error")
-                else:
-                    db.set_setting("welcome_text", welcome)
-                    db.set_setting("protect_content", "1" if request.form.get("protect_content") else "0")
-                    flash("Bot sozlamalari saqlandi", "success")
-            elif action == "password":
-                me = conn.execute("SELECT * FROM admins WHERE id=?", (session["admin_id"],)).fetchone()
-                old, new, new2 = (request.form.get(k, "") for k in ("old", "new", "new2"))
-                if not check_password_hash(me["password_hash"], old):
-                    flash("Joriy parol noto'g'ri", "error")
-                elif len(new) < 6:
-                    flash("Yangi parol kamida 6 belgidan iborat bo'lsin", "error")
-                elif new != new2:
-                    flash("Yangi parollar mos kelmadi", "error")
-                else:
-                    conn.execute("UPDATE admins SET password_hash=? WHERE id=?",
-                                 (generate_password_hash(new), me["id"]))
-                    flash("Parol o'zgartirildi", "success")
-            elif action == "add_admin":
-                username = request.form.get("username", "").strip()
-                password = request.form.get("password", "")
-                if not username or len(password) < 6:
-                    flash("Login kiriting, parol kamida 6 belgi bo'lsin", "error")
-                elif conn.execute("SELECT 1 FROM admins WHERE username=?", (username,)).fetchone():
-                    flash("Bu login band", "error")
-                else:
-                    conn.execute("INSERT INTO admins (username, password_hash) VALUES (?,?)",
-                                 (username, generate_password_hash(password)))
-                    flash(f"«{username}» admin qo'shildi", "success")
-            elif action == "delete_admin":
-                aid = request.form.get("admin_id", type=int)
-                if aid == session["admin_id"]:
-                    flash("O'zingizni o'chira olmaysiz", "error")
-                else:
-                    conn.execute("DELETE FROM admins WHERE id=?", (aid,))
-                    flash("Admin o'chirildi", "success")
-            return redirect(url_for("settings"))
-        admins = conn.execute("SELECT id, username FROM admins ORDER BY id").fetchall()
-    return render_template("settings.html", admins=admins, welcome=db.get_setting("welcome_text"),
-                           protect=db.get_setting("protect_content") == "1")
+    """Bot sozlamalari: start xabari, kontent himoyasi (kino), Telegram adminlari."""
+    is_kino = g.bot["type"] == "kino"
+    if request.method == "POST":
+        welcome = request.form.get("welcome_text", "").strip()
+        key = "welcome_text" if is_kino else "st_welcome_text"
+        raw_ids = request.form.get("admin_ids", "").replace(" ", "")
+        ids = [x for x in raw_ids.split(",") if x]
+        if not welcome:
+            flash("Start xabari bo'sh bo'lmasin", "error")
+        elif problems := tghtml.check(welcome):
+            flash("Start xabarida xato: " + "; ".join(problems), "error")
+        elif any(not x.lstrip("-").isdigit() for x in ids):
+            flash("Telegram ID'lar faqat raqam bo'lsin, vergul bilan ajrating", "error")
+        else:
+            db.set_setting(key, welcome)
+            db.set_setting("admin_ids", ",".join(ids))
+            if is_kino:
+                db.set_setting("protect_content", "1" if request.form.get("protect_content") else "0")
+            flash("Bot sozlamalari saqlandi", "success")
+        return redirect(url_for("b.settings"))
+    if is_kino:
+        welcome = db.get_setting("welcome_text")
+    else:
+        import stars_db
+        welcome = stars_db.setting("st_welcome_text")
+    return render_template("settings.html", welcome=welcome, protect=db.get_setting("protect_content") == "1",
+                           admin_ids=db.get_setting("admin_ids") or "", env_admins=config.ADMIN_IDS)
 
 
 # ---------------- Premium (Telegram Stars) ----------------
@@ -794,7 +889,7 @@ def _int(name: str, lo: int, hi: int):
     return v if v is not None and lo <= v <= hi else None
 
 
-@app.route("/premium")
+@bp.route("/premium")
 @login_required
 def premium():
     q = request.args.get("q", "").strip()
@@ -813,7 +908,7 @@ def premium():
         month = conn.execute("SELECT COALESCE(SUM(stars),0) FROM payments WHERE source='stars' AND status='paid' "
                              "AND created_at >= datetime('now','-30 days')").fetchone()[0]
     balance = None
-    if BOT_TOKEN:
+    if bot_token():
         r = tg("getMyStarBalance")
         if r.get("ok"):
             balance = r["result"].get("amount")
@@ -822,7 +917,7 @@ def premium():
                            texts={k: db.get_setting(k) for k in ("premium_text", "terms_text", "paysupport_text")})
 
 
-@app.route("/premium/tariffs", methods=["POST"])
+@bp.route("/premium/tariffs", methods=["POST"])
 @login_required
 def tariff_save():
     tid = request.form.get("id", type=int)
@@ -831,7 +926,7 @@ def tariff_save():
     desc = request.form.get("description", "").strip()[:255]
     if not name or not days or not stars:
         flash("Nom, muddat (1–3650 kun) va narx (1–100000 ⭐) to'g'ri kiritilsin", "error")
-        return redirect(url_for("premium"))
+        return redirect(url_for("b.premium"))
     with db.get_db() as conn:
         if tid:
             conn.execute("UPDATE tariffs SET name=?, days=?, stars=?, description=?, sort=? WHERE id=?",
@@ -841,10 +936,10 @@ def tariff_save():
             conn.execute("INSERT INTO tariffs (name, days, stars, description, sort) VALUES (?,?,?,?,?)",
                          (name, days, stars, desc, sort))
             flash(f"«{name}» tarifi qo'shildi", "success")
-    return redirect(url_for("premium"))
+    return redirect(url_for("b.premium"))
 
 
-@app.route("/premium/tariffs/<int:tid>/<action>", methods=["POST"])
+@bp.route("/premium/tariffs/<int:tid>/<action>", methods=["POST"])
 @login_required
 def tariff_action(tid, action):
     with db.get_db() as conn:
@@ -855,34 +950,34 @@ def tariff_action(tid, action):
             flash("Tarif o'chirildi", "success")
         else:
             abort(404)
-    return redirect(url_for("premium"))
+    return redirect(url_for("b.premium"))
 
 
-@app.route("/premium/grant", methods=["POST"])
+@bp.route("/premium/grant", methods=["POST"])
 @login_required
 def premium_grant():
     uid = request.form.get("user_id", "").strip()
     days = _int("days", 1, 3650)
     if not uid.isdigit() or not days:
         flash("Foydalanuvchi ID va kunlar sonini to'g'ri kiriting", "error")
-        return redirect(url_for("premium"))
+        return redirect(url_for("b.premium"))
     until = db.add_premium(int(uid), days, source="admin", note=f"{session.get('admin_name')} tomonidan berildi")
-    if BOT_TOKEN:
+    if bot_token():
         tg("sendMessage", chat_id=uid, parse_mode="HTML",
            text=f"🎁 Sizga <b>{days} kunlik premium</b> berildi!\nAmal qilish muddati: {fmt_dt(until)} gacha.")
     flash(f"{uid} ga {days} kunlik premium berildi ({fmt_dt(until)} gacha)", "success")
-    return redirect(url_for("premium"))
+    return redirect(url_for("b.premium"))
 
 
-@app.route("/premium/users/<int:uid>/revoke", methods=["POST"])
+@bp.route("/premium/users/<int:uid>/revoke", methods=["POST"])
 @login_required
 def premium_revoke(uid):
     db.revoke_premium(uid)
     flash("Premium bekor qilindi", "success")
-    return redirect(request.referrer or url_for("premium"))
+    return redirect(request.referrer or url_for("b.premium"))
 
 
-@app.route("/premium/payments/<int:pid>/refund", methods=["POST"])
+@bp.route("/premium/payments/<int:pid>/refund", methods=["POST"])
 @login_required
 def payment_refund(pid):
     with db.get_db() as conn:
@@ -899,30 +994,30 @@ def payment_refund(pid):
             flash(f"{p['stars']} ⭐ foydalanuvchiga qaytarildi, premium muddati qisqartirildi", "success")
         else:
             flash(f"Qaytarib bo'lmadi: {r.get('description')}", "error")
-    return redirect(url_for("premium"))
+    return redirect(url_for("b.premium"))
 
 
-@app.route("/premium/texts", methods=["POST"])
+@bp.route("/premium/texts", methods=["POST"])
 @login_required
 def premium_texts():
     for key in ("premium_text", "terms_text", "paysupport_text"):
         val = request.form.get(key, "").strip()
         if not val:
             flash("Matnlar bo'sh bo'lmasin", "error")
-            return redirect(url_for("premium"))
+            return redirect(url_for("b.premium"))
         if problems := tghtml.check(val):
             flash("Matnda xato: " + "; ".join(problems), "error")
-            return redirect(url_for("premium"))
+            return redirect(url_for("b.premium"))
     for key in ("premium_text", "terms_text", "paysupport_text"):
         db.set_setting(key, request.form[key].strip())
     flash("Matnlar saqlandi", "success")
-    return redirect(url_for("premium"))
+    return redirect(url_for("b.premium"))
 
 
 # ---------------- Tizim: kodni yangilash ----------------
 
 @app.route("/system")
-@login_required
+@super_required
 def system():
     return render_template(
         "system.html", ver=updater.current_version(), status=updater.read_status(),
@@ -932,7 +1027,7 @@ def system():
 
 
 @app.route("/system/check")
-@login_required
+@super_required
 def system_check():
     try:
         updater.fetch()
@@ -945,13 +1040,13 @@ def system_check():
 
 
 @app.route("/system/status")
-@login_required
+@super_required
 def system_status():
     return jsonify(updater.read_status())
 
 
 @app.route("/system/<action>", methods=["POST"])
-@login_required
+@super_required
 def system_action(action):
     if action not in ("update", "rollback"):
         abort(404)
@@ -965,11 +1060,16 @@ def system_action(action):
 
 
 @app.route("/system/backups/<name>")
-@login_required
+@super_required
 def system_backup(name):
     return send_from_directory(updater.BACKUPS, name, as_attachment=True)
 
 
+import platform_views  # noqa: E402,F401  (Botlar, Adminlar, Profil)
+import stars_views  # noqa: E402,F401  (Stars bot sahifalari — bp ga qo'shiladi)
+import payment_api  # noqa: E402,F401  (Click/Payme webhook'lari)
+
+app.register_blueprint(bp)
 bootstrap()
 
 if __name__ == "__main__":

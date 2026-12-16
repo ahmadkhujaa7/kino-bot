@@ -17,8 +17,17 @@ ADMIN_IDS = [
     int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x.strip().lstrip("-").isdigit()
 ]
 
+# Birinchi (kino) botning bazasi va media papkasi — 2.x versiyadan qolgan joyida ishlatiladi
 DB_PATH = os.getenv("DB_PATH", str(BASE_DIR / "kino.db"))
 MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(BASE_DIR / "media")))  # reklama uchun yuklangan rasm/videolar
+
+# Platforma: adminlar, botlar ro'yxati, ruxsatlar
+PANEL_DB = os.getenv("PANEL_DB", str(BASE_DIR / "panel.db"))
+# Paneldan qo'shilgan har bir botning alohida bazasi va fayllari: BOTS_DIR/<id>/bot.db, BOTS_DIR/<id>/media
+BOTS_DIR = Path(os.getenv("BOTS_DIR", str(BASE_DIR / "data" / "bots")))
+
+# Panelning tashqi manzili (Click/Payme qaytish havolalari va webhook manzillari uchun), masalan https://panel.example.uz
+PUBLIC_URL = os.getenv("PUBLIC_URL", "").rstrip("/")
 
 # Web admin panel
 SECRET_KEY = os.getenv("SECRET_KEY", "")

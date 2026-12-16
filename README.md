@@ -1,23 +1,34 @@
-# 🎬 Telegram kino bot + web admin panel
+# 🤖 Telegram botlar platformasi: bir nechta bot bitta admin panelda
 
-- **Bot** (aiogram 3): foydalanuvchi 5 xonali kino kodini yuboradi va bot kinoni jo'natadi. Avval majburiy kanallarga obuna tekshiriladi.
-- **Admin panel** (Flask) login/parol bilan kiriladi. Undagi bo'limlar:
-  - kinolar;
-  - reklama va xabarlar (tugmali);
-  - majburiy obuna;
-  - statistika;
-  - sozlamalar.
-- Ikkalasi bitta SQLite bazadan (`kino.db`) ishlaydi.
+Bitta web panel (Flask) orqali bir nechta Telegram botni boshqarasiz. Botlar paneldan token bilan qo'shiladi.
+Har bir botning bazasi, foydalanuvchilari, reklamalari va kanallari **alohida** saqlanadi.
+
+Hozircha ikki xil bot bor:
+
+- **🎬 Kino bot**: foydalanuvchi 5 xonali kodni yuboradi, bot kinoni jo'natadi. Premium obuna (Telegram Stars) bor.
+- **⭐ Stars sotuvchi bot**: foydalanuvchi balansini to'ldiradi (karta + chek, Click, Payme) va Telegram Stars buyurtma qiladi. Buyurtmani admin bajaradi.
+
+Ikkala turda ham bor: majburiy obuna (zayavkali kanallar bilan), tugmali reklama va xabarlar, statistika.
+
+Panelda adminlar ikki xil bo'ladi:
+
+- **Bosh admin** — barcha botlar, adminlar va yangilash;
+- **oddiy admin** — faqat unga biriktirilgan botlar.
 
 ## Tuzilishi
 
 ```
 kino-bot/
-├── run.py               # Bot + panelni birga ishga tushiradi va kuzatadi (asosiy)
-├── bot.py               # Telegram bot + reklama yuboruvchi
+├── run.py               # Panel + har bir botni alohida jarayonda ishga tushiradi va kuzatadi (asosiy)
+├── bot.py               # Bitta botni ishga tushirish: python bot.py --bot ID
+├── bots/                # Bot turlari: common.py (obuna, reklama), kino.py, stars.py
+├── registry.py          # Platforma: botlar ro'yxati, adminlar, ruxsatlar (panel.db)
+├── database.py          # Har bir botning bazasi (alohida fayl)
+├── stars_db.py          # Stars bot: balans, buyurtmalar, to'lovlar
+├── payments.py          # Click/Payme to'lov havolalari
 ├── updater.py           # Paneldan xavfsiz yangilash
 ├── selftest.py          # Yangi versiyani o'rnatishdan oldingi sinov
-├── admin/app.py         # Web admin panel
+├── admin/app.py         # Web admin panel (+ platform_views, stars_views, payment_api)
 ├── admin/templates/     # Panel sahifalari
 ├── admin/static/        # Dizayn (CSS) va JS
 ├── database.py          # Baza (umumiy)
@@ -89,6 +100,54 @@ journalctl -u kino -f            # loglarni ko'rish
 Panelni tashqariga Nginx orqali chiqaring va **HTTPS** qo'ying (`certbot --nginx`). Nginx'da `client_max_body_size 50M;` yozing.
 
 ## Qanday ishlaydi
+
+### Botlar
+Panel → **Botlar** → **Bot qo'shish**:
+
+1. Bot turini tanlang (🎬 Kino yoki ⭐ Stars).
+2. @BotFather'dan olingan tokenni kiriting.
+3. Bot bir necha soniyada o'zi ishga tushadi.
+
+Har bir bot alohida jarayonda ishlaydi: biri xato qilsa, boshqalariga ta'sir qilmaydi. Yon menyuning tepasidagi bot nomini bosib, botlar orasida o'tasiz.
+
+Ma'lumotlar quyidagicha saqlanadi:
+
+- 2.x dan qolgan kino bot — `kino.db`;
+- yangi botlar — `data/bots/<ID>/bot.db`;
+- adminlar va botlar ro'yxati — `panel.db`.
+
+Botni to'xtatish yoki paneldan o'chirish uning ma'lumotlarini o'chirmaydi.
+
+### Adminlar va ruxsatlar
+Panel → **Adminlar** (faqat bosh admin uchun). Yangi admin qo'shasiz va u boshqaradigan botlarni belgilaysiz.
+
+Oddiy admin faqat belgilangan botlarni ko'radi. Bot qo'shish, adminlar va yangilash bo'limlari unga yopiq.
+
+Har bir botning **Telegram adminlari** alohida, panel → **Bot sozlamalari** bo'limida beriladi. Ular:
+
+- majburiy obunasiz foydalanadi;
+- test xabarlarni oladi;
+- yangi buyurtma va cheklar haqida xabar oladi.
+
+### ⭐ Stars sotuvchi bot
+Foydalanuvchi tomonida jarayon:
+
+1. **⭐ Stars sotib olish** → paketni yoki ixtiyoriy miqdorni tanlaydi.
+2. Stars qaysi @username'ga yuborilishini yozadi.
+3. Buyurtmani tasdiqlaydi, pul balansdan yechiladi.
+
+Admin tomonida: panel → **Buyurtmalar**. Stars'ni (masalan, Fragment orqali) yuborib, **Bajarildi** ni bosasiz. Mijozga xabar boradi. **Bekor** qilinsa, pul mijozning balansiga qaytadi.
+
+Balansni to'ldirish usullari (panel → **Narxlar va to'lov**):
+
+- **Karta + chek**: karta raqamini kiritasiz. Mijoz chek rasmini yuboradi, siz **To'lovlar** bo'limida tasdiqlaysiz. Summani o'zgartirish ham mumkin.
+- **Click**: Service ID, Merchant ID va Secret key'ni kiritasiz. Sahifadagi Prepare va Complete URL'larini Click kabinetiga qo'yasiz.
+- **Payme**: Merchant ID va kalitni kiritasiz. Endpoint URL'ni Payme kassa sozlamalariga qo'yasiz. Hisob maydoni nomi: `order_id`.
+
+Click va Payme to'lovlari webhook orqali **avtomatik** tasdiqlanadi. Takroriy so'rovda pul ikki marta qo'shilmaydi. Har bir so'm **Mijozlar** bo'limidagi balans tarixida ko'rinadi.
+
+> Click va Payme ishlashi uchun panel **https** manzilda ochiq bo'lishi va `.env` da `PUBLIC_URL` yozilgan bo'lishi kerak. `/pay/...` manzillari login so'ramaydi, ular imzo yoki kalit bilan himoyalangan.
+> Haqiqiy to'lovlarni yoqishdan oldin Payme test kassasida (Test rejimi) va Click test muhitida sinab ko'ring.
 
 ### Kino qo'shish (link orqali)
 1. Kinolar uchun kanal oching (maxfiy bo'lgani yaxshi) va **botni admin qiling**.
@@ -169,13 +228,17 @@ Yangilash quyidagi tartibda bajariladi:
 
 > Serverdagi kod fayllarini qo'lda o'zgartirmang: o'zgartirilgan bo'lsa, xavfsizlik uchun yangilash to'xtatiladi.
 
-### Sozlamalar
+### Bot sozlamalari
 - `/start` xabari matni. `{name}` o'rniga foydalanuvchi ismi qo'yiladi.
-- **Kinolarni himoyalash**: yoqilsa, foydalanuvchi kinoni forward qila olmaydi va saqlay olmaydi.
-- Parolni o'zgartirish, panelga boshqa admin qo'shish.
+- Botning Telegram adminlari (ID).
+- **Kinolarni himoyalash** (faqat kino bot): yoqilsa, foydalanuvchi kinoni forward qila olmaydi va saqlay olmaydi.
+- O'z parolingizni yon menyuning pastidagi ismingizni bosib (**Profil**) o'zgartirasiz.
 
 ### Foydali
 - Kino havolasi `https://t.me/BOT?start=48213` ko'rinishida bo'ladi. Uni kinolar ro'yxatidagi 📋 tugmasi bilan nusxalaysiz va kanal postlariga qo'yasiz.
 - Botda `/stat` buyrug'i adminlarga tezkor statistikani ko'rsatadi.
 
-> Avvalgi versiyani ishga tushirgan bo'lsangiz: eski `movies` jadvali avtomatik `movies_old_v1` deb qayta nomlanadi. Kinolarni yangi usulda (link bilan) qayta qo'shasiz.
+> **2.x dan 3.0 ga yangilash** paneldagi «Yangilash» tugmasi bilan bajariladi. Bunda:
+> - mavjud kino bot o'z bazasi bilan **1-bot** bo'lib qoladi;
+> - eski adminlar **bosh admin** bo'ladi;
+> - hech qanday ma'lumot o'chirilmaydi.

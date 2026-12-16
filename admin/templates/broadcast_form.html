@@ -3,7 +3,7 @@
 {% block content %}
 <div class="topbar">
   <div><h1>Yangi xabar</h1><p><span id="aud">{{ (audience_np if form.skip_premium else audience)|num }}</span> ta faol foydalanuvchiga yuboriladi</p></div>
-  <a class="btn ghost" href="{{ url_for('broadcasts') }}">← Xabarlar</a>
+  <a class="btn ghost" href="{{ url_for('b.broadcasts') }}">← Xabarlar</a>
 </div>
 
 <form method="post" enctype="multipart/form-data" id="composer" class="grid g-main" style="align-items:start">
@@ -24,7 +24,7 @@
           {% if form.reuse and form.reuse.media_path %}
           <label class="note" id="reuse-note" style="cursor:pointer;margin-bottom:10px">
             <input type="checkbox" name="reuse_media" value="{{ form.reuse.id }}" checked data-reuse
-                   data-src="{{ url_for('media', name=form.reuse_media_name) }}" data-type="{{ form.reuse.media_type }}">
+                   data-src="{{ url_for('b.media', name=form.reuse_media_name) }}" data-type="{{ form.reuse.media_type }}">
             <span>#{{ form.reuse.id }}-xabardagi {{ {'photo': 'rasm', 'video': 'video'}.get(form.reuse.media_type, 'fayl') }} ishlatiladi</span>
           </label>
           {% endif %}

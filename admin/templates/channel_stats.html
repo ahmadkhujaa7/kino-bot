@@ -3,7 +3,7 @@
 {% block content %}
 <div class="topbar">
   <div><h1>{{ ch.title }}</h1><p>Zayavkali kanal · <code>{{ ch.chat_id }}</code></p></div>
-  <a class="btn ghost" href="{{ url_for('channels') }}">← Kanallar</a>
+  <a class="btn ghost" href="{{ url_for('b.channels') }}">← Kanallar</a>
 </div>
 
 <div class="stats">
@@ -49,11 +49,11 @@
           <td class="actions">
             <button type="button" class="btn-icon" title="Nusxalash" data-copy="{{ l.invite_link }}">{{ icon('copy') }}</button>
             {% if not l.is_current and not l.revoked %}
-            <form method="post" action="{{ url_for('channel_link_action', cid=ch.id, lid=l.id, action='current') }}" class="inline">
+            <form method="post" action="{{ url_for('b.channel_link_action', cid=ch.id, lid=l.id, action='current') }}" class="inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn sm soft" title="Botda shu havolani berish">Joriy qilish</button>
             </form>
-            <form method="post" action="{{ url_for('channel_link_action', cid=ch.id, lid=l.id, action='revoke') }}" class="inline"
+            <form method="post" action="{{ url_for('b.channel_link_action', cid=ch.id, lid=l.id, action='revoke') }}" class="inline"
                   data-confirm="Havola bekor qilinsinmi? U orqali endi hech kim qo'shila olmaydi (statistika saqlanadi).">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn-icon red" title="Bekor qilish">{{ icon('x') }}</button>
@@ -75,7 +75,7 @@
   <div class="card">
     <h2 style="margin-bottom:14px">{{ icon('plus') }} Yangi havola</h2>
     <p class="hint" style="margin-top:0">Har bir homiy yoki reklama davri uchun alohida havola yarating — kim qancha zayavka olib kelgani alohida hisoblanadi.</p>
-    <form method="post" action="{{ url_for('channel_link_new', cid=ch.id) }}">
+    <form method="post" action="{{ url_for('b.channel_link_new', cid=ch.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="field"><label for="ln">Nomi</label><input type="text" id="ln" name="name" maxlength="32" placeholder="Masalan: Dekabr reklamasi"></div>
       <label class="switch" style="margin-bottom:16px">

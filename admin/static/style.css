@@ -284,3 +284,49 @@ details > summary::-webkit-details-marker { display: none; }
   .kv { grid-template-columns: 1fr 1fr 1fr; }
   .topbar h1 { font-size: 22px; }
 }
+
+/* ---------- Bot almashtirgich ---------- */
+.switcher { margin-bottom: 10px; }
+.switcher > summary.brand { cursor: pointer; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; transition: .15s; }
+.switcher > summary.brand:hover { background: rgba(255, 255, 255, .06); }
+.switcher .brand .grow { flex: 1; min-width: 0; }
+.switcher .brand b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher .chev { color: #8a8fb3; transition: .2s; }
+.switcher[open] .chev { transform: rotate(180deg); }
+.switch-list { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; padding: 6px; margin-bottom: 8px; }
+.switch-list a { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 9px; color: #d6d8ec; font-size: 14px; }
+.switch-list a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.switch-list a.on { background: rgba(109, 94, 252, .35); color: #fff; }
+.switch-list a small { display: block; color: #8a8fb3; font-size: 11px; }
+.switch-list a.all { border-top: 1px solid rgba(255, 255, 255, .08); margin-top: 4px; padding-top: 10px; border-radius: 0 0 9px 9px; color: #b4abff; }
+.side { overflow-y: auto; }
+.side-foot a.who { color: #fff; }
+
+/* ---------- Bot kartalari ---------- */
+.bot-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.bot-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.bot-card .top { display: flex; gap: 14px; align-items: center; }
+.bot-card .ico { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; font-size: 26px; background: linear-gradient(135deg, var(--accent-soft), #fde8f3); }
+.bot-card .nums { display: flex; gap: 18px; font-size: 13px; color: var(--muted); }
+.bot-card .nums b { color: var(--text); font-size: 18px; display: block; }
+.bot-card .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.type-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.type-pick label { border: 2px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font-weight: 600; transition: .15s; }
+.type-pick label span.e { font-size: 24px; }
+.type-pick label small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.type-pick input { display: none; }
+.type-pick label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font-size: 13px; cursor: pointer; font-weight: 500; }
+.checks label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.cheque-thumb { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; border: 1px solid var(--line); background: #f1f2f8; display: block; }
+.amount-pos { color: #059669; font-weight: 700; }
+.amount-neg { color: #dc2626; font-weight: 700; }
+.inline-form { display: inline-flex; gap: 6px; align-items: center; }
+.inline-form input { width: 120px; padding: 7px 10px; font-size: 13px; }
+.tabbar { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+.tabbar a { padding: 7px 14px; border-radius: 99px; background: #eceefa; color: var(--muted); font-weight: 600; font-size: 13px; }
+.tabbar a.on { background: var(--accent); color: #fff; }
+.tabbar a .cnt { margin-left: 6px; opacity: .8; }
+.webhook { display: flex; gap: 8px; align-items: center; background: #f8f8fd; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; margin-bottom: 8px; }
+.webhook span { flex: 1; }

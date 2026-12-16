@@ -1,8 +1,9 @@
-"""Bot va admin panelni birga ishga tushiruvchi va kuzatuvchi (supervisor).
+"""Admin panel va barcha botlarni birga ishga tushiruvchi va kuzatuvchi (supervisor).
 
 Ishga tushirish:  python run.py
 
-- bot.py va admin panelni alohida jarayon sifatida ishga tushiradi;
+- admin panelni va paneldagi har bir faol botni alohida jarayon sifatida ishga tushiradi;
+- panelda bot qo'shilsa, o'chirilsa yoki tokeni o'zgarsa — bir necha soniyada o'zi moslashadi;
 - biri yiqilsa — avtomatik qayta ko'taradi;
 - admin paneldan «Yangilash» bosilganda yangilashni xavfsiz bajaradi (updater.py).
 """
@@ -20,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+import registry  # noqa: E402
 import updater  # noqa: E402
 from config import PANEL_HOST, PANEL_PORT  # noqa: E402
 
@@ -77,18 +79,49 @@ class Child:
 
 
 class Supervisor:
+    """Panel + har bir faol bot uchun alohida jarayon. Bot qo'shilsa/o'chirilsa — avtomatik."""
+
     def __init__(self):
-        self.bot = Child("bot", lambda: [sys.executable, str(ROOT / "bot.py")])
         self.panel = Child("panel", panel_cmd)
-        self.children = [self.bot, self.panel]
+        self.bots: dict[int, Child] = {}
+        self.prints: dict[int, tuple] = {}
         self.running = True
         self.started = time.time()
+        self.lock = threading.Lock()
+
+    @property
+    def children(self) -> list[Child]:
+        return [self.panel, *self.bots.values()]
+
+    # --- botlar ro'yxati bilan moslashtirish ---
+    def desired_bots(self) -> dict[int, tuple]:
+        try:
+            return {b["id"]: registry.fingerprint(b) for b in registry.list_bots(active_only=True) if b["token"]}
+        except Exception:
+            log.exception("Botlar ro'yxatini o'qib bo'lmadi")
+            return dict(self.prints)
+
+    def sync_bots(self) -> None:
+        desired = self.desired_bots()
+        for bid in list(self.bots):
+            if bid not in desired or desired[bid] != self.prints.get(bid):
+                log.info("bot #%s %s", bid, "o'chirildi" if bid not in desired else "sozlamasi o'zgardi — qayta ishga tushadi")
+                self.bots.pop(bid).stop()
+                self.prints.pop(bid, None)
+        for bid, fp in desired.items():
+            if bid not in self.bots:
+                c = Child(f"bot #{bid}", lambda b=bid: [sys.executable, str(ROOT / "bot.py"), "--bot", str(b)])
+                self.bots[bid], self.prints[bid] = c, fp
+                c.start()
 
     # --- holat ---
     def heartbeat(self) -> None:
+        with self.lock:
+            bots = {str(bid): {"alive": c.alive(), "since": c.started, "fails": c.fails} for bid, c in self.bots.items()}
+            bots_ok = all(c.alive() for c in self.bots.values())
         updater._write_json(updater.HEARTBEAT_FILE, {
             "pid": os.getpid(), "ts": time.time(), "started": self.started,
-            "bot": self.bot.alive(), "panel": self.panel.alive(),
+            "bot": bots_ok, "panel": self.panel.alive(), "bots": bots,
         })
 
     def panel_ok(self) -> bool:
@@ -101,19 +134,28 @@ class Supervisor:
 
     # --- qayta ishga tushirish (yangilash paytida) ---
     def restart_all(self) -> tuple[bool, str]:
-        for c in self.children:
-            c.stop()
-        for c in self.children:
-            c.start()
-            c.fails = 0
+        with self.lock:
+            # yangilashdan oldin barqaror ishlagan botlar — faqat ular tekshiriladi
+            # (tokeni noto'g'ri bot yangilashni «buzilgan» deb ko'rsatmasin)
+            stable = {bid for bid, c in self.bots.items() if c.alive() and time.time() - c.started > 30}
+            for c in self.children:
+                c.stop()
+            self.bots.clear()
+            self.prints.clear()
+            self.panel.start()
+            self.panel.fails = 0
+            self.sync_bots()
         deadline = time.time() + HEALTH_TIMEOUT
         panel_up = False
         while time.time() < deadline:
-            for c in self.children:
-                if not c.alive():
-                    return False, f"{c.name} ishga tushishi bilan yopildi (kod {c.proc.returncode})"
+            if not self.panel.alive():
+                return False, f"panel ishga tushishi bilan yopildi (kod {self.panel.proc.returncode})"
+            for bid in stable:
+                c = self.bots.get(bid)
+                if c and not c.alive():
+                    return False, f"bot #{bid} ishga tushishi bilan yopildi (kod {c.proc.returncode})"
             panel_up = panel_up or self.panel_ok()
-            if panel_up and time.time() - self.bot.started > 10:
+            if panel_up and time.time() - self.panel.started > 10:
                 return True, ""
             time.sleep(1)
         return False, "panel javob bermadi" if not panel_up else "vaqt tugadi"
@@ -141,32 +183,42 @@ class Supervisor:
     def shutdown(self, *_):
         self.running = False
 
+    def watch(self, c: Child) -> None:
+        if c.alive():
+            if c.fails and time.time() - c.started > 300:
+                c.fails = 0  # 5 daqiqa barqaror ishladi
+            return
+        if c.dead_since is None:
+            c.dead_since = time.time()
+            c.fails += 1
+            log.warning("%s to'xtab qoldi (kod %s)", c.name, c.proc.returncode if c.proc else "?")
+        if time.time() - c.dead_since >= min(5 * c.fails, 60):  # tobora uzayadigan kutish
+            c.start()
+
     def run(self) -> None:
         signal.signal(signal.SIGTERM, self.shutdown)
         signal.signal(signal.SIGINT, self.shutdown)
+        registry.init()  # 2.x dan ko'chish (kino bot va adminlar) shu yerda bir marta bajariladi
         st = updater.read_status()
         if st.get("state") in updater.ACTIVE_STATES:  # oldingi jarayon uzilib qolgan bo'lsa
             st.update(state="failed", error="Yangilash jarayoni uzilib qoldi (server qayta ishga tushgan)")
             updater._write_json(updater.STATUS_FILE, st)
-        for c in self.children:
-            c.start()
+        self.panel.start()
+        with self.lock:
+            self.sync_bots()
         threading.Thread(target=self._heartbeat_loop, daemon=True).start()
+        last_sync = time.time()
         while self.running:
             req = updater.take_request()
             if req:
                 self.handle_update(req)
                 continue
-            for c in self.children:
-                if c.alive():
-                    if c.fails and time.time() - c.started > 300:
-                        c.fails = 0  # 5 daqiqa barqaror ishladi
-                    continue
-                if c.dead_since is None:
-                    c.dead_since = time.time()
-                    c.fails += 1
-                    log.warning("%s to'xtab qoldi (kod %s)", c.name, c.proc.returncode if c.proc else "?")
-                if time.time() - c.dead_since >= min(5 * c.fails, 60):  # tobora uzayadigan kutish
-                    c.start()
+            with self.lock:
+                if time.time() - last_sync > 3:
+                    self.sync_bots()
+                    last_sync = time.time()
+                for c in self.children:
+                    self.watch(c)
             time.sleep(1)
         log.info("To'xtatilmoqda...")
         for c in self.children:

@@ -3,8 +3,32 @@ import json
 import random
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from config import DB_PATH
+
+# Har bir botning bazasi alohida. Bot jarayoni bir marta set_path() qiladi,
+# panel esa har bir so'rovda use() bilan tanlangan botning bazasini ulaydi.
+_default_path = DB_PATH
+_current_path: ContextVar[str | None] = ContextVar("db_path", default=None)
+
+
+def set_path(path) -> None:
+    global _default_path
+    _default_path = str(path)
+
+
+def use(path):
+    """Joriy kontekst (panel so'rovi) uchun bazani tanlash. Token qaytaradi — reset() uchun."""
+    return _current_path.set(str(path))
+
+
+def reset(token) -> None:
+    _current_path.reset(token)
+
+
+def current_path() -> str:
+    return _current_path.get() or _default_path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -116,6 +140,60 @@ CREATE TABLE IF NOT EXISTS payments (
     refunded_at TIMESTAMP
 );
 
+-- ===== Stars sotuvchi bot =====
+-- Paketlar: necha Stars va narxi (so'm)
+CREATE TABLE IF NOT EXISTS st_packages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    stars      INTEGER NOT NULL,
+    price      INTEGER NOT NULL,
+    is_active  INTEGER NOT NULL DEFAULT 1,
+    sort       INTEGER NOT NULL DEFAULT 0
+);
+
+-- Buyurtmalar: admin Stars'ni qo'lda yuboradi va «Bajarildi» bosadi
+CREATE TABLE IF NOT EXISTS st_orders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    recipient   TEXT NOT NULL,               -- Stars yuboriladigan @username
+    stars       INTEGER NOT NULL,
+    price       INTEGER NOT NULL,             -- so'm, balansdan yechilgan
+    status      TEXT NOT NULL DEFAULT 'pending', -- pending | done | cancelled
+    note        TEXT,
+    done_by     TEXT,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    done_at     TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_st_orders_status ON st_orders (status, id);
+
+-- Balansni to'ldirish: karta (chek bilan), Click, Payme
+CREATE TABLE IF NOT EXISTS st_topups (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL,
+    amount       INTEGER NOT NULL,            -- so'm
+    method       TEXT NOT NULL,               -- card | click | payme
+    status       TEXT NOT NULL DEFAULT 'new', -- new | pending | approved | rejected | cancelled
+    photo_id     TEXT,                        -- chek rasmi (Telegram file_id)
+    ext_id       TEXT,                        -- Click/Payme tranzaksiya ID
+    ext_state    INTEGER,                     -- Payme holati: 1, 2, -1, -2
+    ext_data     TEXT,                        -- Payme/Click vaqtlari (JSON)
+    reason       TEXT,
+    processed_by TEXT,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    processed_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_st_topups_status ON st_topups (status, id);
+CREATE INDEX IF NOT EXISTS idx_st_topups_ext ON st_topups (method, ext_id);
+
+-- Balans o'zgarishlari tarixi (har bir so'm qayerdan kelib, qayerga ketgani)
+CREATE TABLE IF NOT EXISTS st_balance_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL,
+    delta      INTEGER NOT NULL,
+    reason     TEXT NOT NULL,                 -- topup | order | refund | admin
+    ref        TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -151,7 +229,7 @@ DEFAULT_SETTINGS = {
 
 
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn = sqlite3.connect(current_path(), timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")  # bot va panel bir vaqtda ishlashi uchun
     return conn
@@ -171,7 +249,17 @@ def _columns(conn, table: str) -> set[str]:
     return {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
 
 
-def init_db() -> None:
+def init_db(path=None) -> None:
+    """Bazani yaratadi/yangilaydi. path berilsa — shu bazada (yangi bot qo'shilganda)."""
+    token = use(path) if path else None
+    try:
+        _init_db()
+    finally:
+        if token is not None:
+            reset(token)
+
+
+def _init_db() -> None:
     with get_db() as db:
         # 1-versiyadan qolgan bazani moslashtirish
         if "movies" in {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
@@ -181,6 +269,7 @@ def init_db() -> None:
         # Yangi ustunlar (eski bazalarga qo'shiladi — faqat qo'shish, hech narsa o'chirilmaydi)
         migrations = {
             "users": [("is_blocked", "INTEGER NOT NULL DEFAULT 0"), ("premium_until", "TIMESTAMP"), ("last_code", "TEXT"),
+                      ("balance", "INTEGER NOT NULL DEFAULT 0"), ("state", "TEXT"), ("state_data", "TEXT"),
                       ("premium_reminded", "INTEGER NOT NULL DEFAULT 0"), ("terms_accepted", "INTEGER NOT NULL DEFAULT 0")],
             "broadcasts": [("skip_premium", "INTEGER NOT NULL DEFAULT 0")],
             "channels": [("join_request", "INTEGER NOT NULL DEFAULT 0")],

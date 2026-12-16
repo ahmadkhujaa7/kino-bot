@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ u.full_name }}{% endblock %}
+{% block content %}
+{% set reasons = {'topup': "To'ldirish", 'order': 'Buyurtma', 'refund': 'Qaytarish', 'admin': "Admin o'zgartirdi"} %}
+<div class="topbar">
+  <div><h1>{{ u.full_name }}</h1><p>{% if u.username %}@{{ u.username }} · {% endif %}ID <code>{{ u.id }}</code> · {{ u.joined_at|dt('%d.%m.%Y') }} dan beri</p></div>
+  <a class="btn ghost" href="{{ url_for('b.st_customers') }}">← Mijozlar</a>
+</div>
+
+<div class="grid g-main" style="align-items:start">
+  <div>
+    <div class="stats">
+      <div class="stat"><div class="ic c2">{{ icon('shield') }}</div><div><div class="n">{{ u.balance|num }}</div><div class="l">Balans, so'm</div></div></div>
+      <div class="stat"><div class="ic c4">{{ icon('star') }}</div><div><div class="n">{{ orders|selectattr('status', 'equalto', 'done')|sum(attribute='stars')|num }}</div><div class="l">Sotib olingan Stars</div></div></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('clock') }} Balans tarixi</h2>
+      {% if log %}
+      <table class="tbl">
+        <thead><tr><th>Sana</th><th>Summa</th><th>Sabab</th></tr></thead>
+        <tbody>
+        {% for l in log %}
+        <tr><td class="muted">{{ l.created_at|dt('%d.%m %H:%M') }}</td>
+          <td class="{{ 'amount-pos' if l.delta > 0 else 'amount-neg' }}">{{ '+' if l.delta > 0 }}{{ l.delta|num }}</td>
+          <td>{{ reasons.get(l.reason, l.reason) }} <small class="muted">{{ l.ref or '' }}</small></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="muted" style="margin:0">Hali harakat yo'q</p>{% endif %}
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('star') }} Buyurtmalar</h2>
+      {% if orders %}
+      <ul class="list">
+        {% for o in orders %}
+        <li><span class="chip">#{{ o.id }}</span><div class="grow">⭐ {{ o.stars|num }} → @{{ o.recipient }}<small>{{ o.price|num }} so'm · {{ o.created_at|dt('%d.%m %H:%M') }}</small></div>
+          <span class="badge {{ {'pending': 'b-wait', 'done': 'b-ok', 'cancelled': 'b-off'}[o.status] }}">{{ {'pending': 'Kutilmoqda', 'done': 'Bajarildi', 'cancelled': 'Bekor'}[o.status] }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted" style="margin:0">Buyurtma yo'q</p>{% endif %}
+    </div>
+  </div>
+  <div>
+    <form method="post" action="{{ url_for('b.st_customer_adjust', uid=u.id) }}" class="card">
+      <h2 style="margin-bottom:14px">{{ icon('edit') }} Balansni o'zgartirish</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="d">Summa (so'm)</label><input type="text" id="d" name="delta" inputmode="numeric" placeholder="10000 yoki -5000" required>
+        <div class="hint">Qo'shish — musbat, ayirish — minus bilan.</div></div>
+      <div class="field"><label for="n">Izoh</label><input type="text" id="n" name="note" maxlength="100" placeholder="Masalan: bonus"></div>
+      <label class="switch" style="margin-bottom:14px"><input type="checkbox" name="notify" value="1" checked><span class="tg"></span>Mijozga xabar yuborish</label>
+      <button class="btn block">Saqlash</button>
+    </form>
+    <div class="card">
+      <h2 style="margin-bottom:12px">{{ icon('download') }} To'lovlari</h2>
+      {% if topups %}
+      <ul class="list">
+        {% for t in topups %}
+        <li><div class="grow">{{ t.amount|num }} so'm<small>{{ methods[t.method] }} · {{ t.created_at|dt('%d.%m %H:%M') }}</small></div>
+          <span class="badge {{ {'approved': 'b-ok', 'pending': 'b-wait', 'rejected': 'b-err'}.get(t.status, 'b-off') }}">{{ {'approved': 'Tasdiqlangan', 'pending': 'Tekshirilmoqda', 'rejected': 'Rad etilgan', 'new': "To'lanmagan", 'cancelled': 'Bekor'}[t.status] }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted" style="margin:0">To'lov yo'q</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
