@@ -5,6 +5,22 @@
   <div><h1>Botlar</h1><p>Har bir bot o'z bazasi, foydalanuvchilari va reklamalari bilan alohida ishlaydi</p></div>
 </div>
 
+{% if total > 1 %}
+<div class="tabbar">
+  <a href="{{ url_for('bots_page', q=q or None) }}" class="{{ 'on' if not ftype }}">Barchasi<span class="cnt">{{ total }}</span></a>
+  {% for t, info in bot_types.items() if counts.get(t) %}
+  <a href="{{ url_for('bots_page', type=t, q=q or None) }}" class="{{ 'on' if ftype == t }}">{{ info.icon }} {{ info.title }}<span class="cnt">{{ counts[t] }}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+{% if total > 6 %}
+<form method="get" class="row" style="margin-bottom:14px;flex-wrap:nowrap;max-width:460px">
+  {% if ftype %}<input type="hidden" name="type" value="{{ ftype }}">{% endif %}
+  <input type="text" name="q" value="{{ q }}" placeholder="Bot nomi yoki @username" aria-label="Botni qidirish" style="flex:1;min-width:0">
+  <button class="btn ghost">{{ icon('search') }} Qidirish</button>
+</form>
+{% endif %}
+
 <div class="grid {{ 'g-main' if admin.is_super else '' }}" style="align-items:start">
   <div>
     {% if items %}
@@ -48,6 +64,8 @@
       </div>
       {% endfor %}
     </div>
+    {% elif total %}
+    <div class="card"><div class="empty"><div class="big">🔎</div>Bu filtr bo'yicha bot topilmadi</div></div>
     {% else %}
     <div class="card"><div class="empty"><div class="big">🤖</div>
       {% if admin.is_super %}Hali bot yo'q. Yonidagi formadan birinchisini qo'shing.{% else %}Sizga hali birorta bot biriktirilmagan. Bosh adminga murojaat qiling.{% endif %}
@@ -62,8 +80,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <span class="lbl">Bot turi</span>
       <div class="type-pick">
-        <label><input type="radio" name="type" value="kino" checked><span class="e">🎬</span>Kino bot<small>Kod bo'yicha kino, premium</small></label>
-        <label><input type="radio" name="type" value="stars"><span class="e">⭐</span>Stars sotuvchi<small>Balans, buyurtmalar, to'lovlar</small></label>
+        {% for t, info in bot_types.items() %}
+        <label><input type="radio" name="type" value="{{ t }}" {{ 'checked' if t == new_type }} data-type-pick><span class="e">{{ info.icon }}</span><span class="tp"><b>{{ info.title }}</b><small>{{ info.desc }}</small></span></label>
+        {% endfor %}
       </div>
       <div class="field">
         <label for="tk">Bot tokeni</label>
@@ -74,6 +93,16 @@
         <label for="tt">Panel'dagi nomi <span class="muted" style="font-weight:400">(ixtiyoriy)</span></label>
         <input type="text" id="tt" name="title" placeholder="Botning o'z nomi olinadi">
       </div>
+      {% if sources %}
+      <div class="field" data-copy-field>
+        <label for="cf">Sozlamalarni ko'chirish <span class="muted" style="font-weight:400">(ixtiyoriy)</span></label>
+        <select id="cf" name="copy_from">
+          <option value="">Yo'q, toza bot</option>
+          {% for s in sources %}<option value="{{ s.id }}" data-type="{{ s.type }}">{{ bot_types[s.type].icon }} {{ s.title }}{% if s.username %} (@{{ s.username }}){% endif %}</option>{% endfor %}
+        </select>
+        <div class="hint">Tanlangan botning matnlari, narxlari, kartalari, to'lov sozlamalari va Telegram adminlari ko'chiriladi. Foydalanuvchilar, to'lovlar va kanallar ko'chirilmaydi.</div>
+      </div>
+      {% endif %}
       <button class="btn block">{{ icon('plus') }} Qo'shish</button>
     </form>
     <div class="note" style="margin:16px 0 0">{{ icon('shield') }}<span>Bot qo'shilgach bir necha soniyada o'zi ishga tushadi. Har bir botning bazasi alohida: ma'lumotlar aralashmaydi.</span></div>

@@ -1,4 +1,6 @@
 """Platforma sahifalari: Botlar, Adminlar va ruxsatlar, Profil (parol)."""
+import sqlite3
+
 from flask import abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -8,6 +10,11 @@ import updater
 from app import app, login_required, super_required, tg_call
 
 TOKEN_HINT = "Token @BotFather'dan olinadi va 123456789:AA... ko'rinishida bo'ladi"
+
+# Yangi botga boshqa (shu turdagi) botdan ko'chiriladigan sozlama jadvallari. Foydalanuvchilar,
+# to'lovlar, kanallar va reklamalar ko'chirilmaydi — ular har botning o'ziniki.
+COPY_TABLES = {"kino": ["tariffs"], "stars": ["st_packages", "st_premium"], "p2p": ["p2p_cards"]}
+SKIP_COLS = {"id", "uses", "last_used_at", "created_at"}
 
 
 def _bot_counts(bot) -> dict:
@@ -46,7 +53,44 @@ def bots_page():
         else:
             status = ("b-wait", "Ishga tushmoqda...")
         items.append({"bot": b, "status": status, **_bot_counts(b)})
-    return render_template("bots.html", items=items)
+    counts: dict[str, int] = {}
+    for it in items:
+        counts[it["bot"]["type"]] = counts.get(it["bot"]["type"], 0) + 1
+    ftype = request.args.get("type", "")
+    ftype = ftype if ftype in counts else ""
+    q = request.args.get("q", "").strip().lstrip("@").lower()
+    shown = [it for it in items if (not ftype or it["bot"]["type"] == ftype)
+             and (not q or q in it["bot"]["title"].lower() or q in (it["bot"]["username"] or "").lower())]
+    new_type = request.args.get("new") or ftype or "kino"
+    return render_template("bots.html", items=shown, total=len(items), counts=counts, ftype=ftype, q=q,
+                           new_type=new_type if new_type in registry.BOT_TYPES else "kino",
+                           sources=[it["bot"] for it in items])
+
+
+def copy_bot_settings(src, dst) -> list[str]:
+    """Sozlamalar (matnlar, narxlar, to'lov sozlamalari, Telegram adminlari) va turga xos jadvallarni ko'chiradi."""
+    s = sqlite3.connect(registry.bot_db_path(src))
+    d = sqlite3.connect(registry.bot_db_path(dst))
+    copied = []
+    try:
+        rows = s.execute("SELECT key, value FROM settings").fetchall()
+        d.executemany("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", rows)
+        if rows:
+            copied.append(f"{len(rows)} ta sozlama")
+        for table in COPY_TABLES.get(src["type"], []):
+            cols = [r[1] for r in s.execute(f"PRAGMA table_info({table})") if r[1] not in SKIP_COLS]
+            dcols = {r[1] for r in d.execute(f"PRAGMA table_info({table})")}
+            cols = [c for c in cols if c in dcols]
+            data = s.execute(f"SELECT {','.join(cols)} FROM {table}").fetchall()
+            d.executemany(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", data)
+            if data:
+                copied.append({"tariffs": "tariflar", "st_packages": "paketlar", "st_premium": "Premium tariflar",
+                               "p2p_cards": "kartalar"}[table] + f" ({len(data)})")
+        d.commit()
+    finally:
+        s.close()
+        d.close()
+    return copied
 
 
 def _check_token(token: str):
@@ -80,7 +124,15 @@ def bot_add():
     path.parent.mkdir(parents=True, exist_ok=True)
     registry.bot_media_dir(row).mkdir(parents=True, exist_ok=True)
     db.init_db(path)
-    flash(f"@{me.get('username')} qo'shildi — bir necha soniyada ishga tushadi", "success")
+    extra = ""
+    src = registry.get_bot(request.form.get("copy_from", 0, type=int) or 0)
+    if src and src["type"] == bot_type and registry.bot_db_path(src).exists():
+        try:
+            copied = copy_bot_settings(src, row)
+            extra = f". «{src['title']}» dan ko'chirildi: {', '.join(copied)}" if copied else ""
+        except Exception as e:  # ko'chirib bo'lmasa ham bot qo'shiladi
+            extra = f". Sozlamalarni ko'chirib bo'lmadi: {e}"
+    flash(f"@{me.get('username')} qo'shildi — bir necha soniyada ishga tushadi{extra}", "success")
     return redirect(url_for("b.dashboard", bot_id=bid))
 
 

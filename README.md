@@ -165,7 +165,7 @@ Qo'shimcha imkoniyatlar:
 
 ### 💳 P2P to'ldirish boti
 
-Paneldagi **Botlar** sahifasida bot qo'shayotganda turini «P2P to'ldirish» qilib tanlang.
+Paneldagi **Botlar** sahifasida bot qo'shayotganda turini «P2P to'ldirish» qilib tanlang. Shu turdagi bot allaqachon bo'lsa, «Sozlamalarni ko'chirish» dan uni tanlang: kartalar, matnlar, to'lov sozlamalari va Telegram adminlari yangi botga ko'chadi.
 
 Mijoz uchun jarayon:
 

@@ -12,9 +12,9 @@ from werkzeug.security import generate_password_hash
 import config
 
 BOT_TYPES = {
-    "kino": {"title": "Kino bot", "icon": "🎬"},
-    "stars": {"title": "Stars sotuvchi", "icon": "⭐"},
-    "p2p": {"title": "P2P to'ldirish", "icon": "💳"},
+    "kino": {"title": "Kino bot", "icon": "🎬", "desc": "Kod bo'yicha kino, premium obuna"},
+    "stars": {"title": "Stars sotuvchi", "icon": "⭐", "desc": "Stars va Premium sotish, balans"},
+    "p2p": {"title": "P2P to'ldirish", "icon": "💳", "desc": "Karta va chek orqali balans to'ldirish"},
 }
 
 SCHEMA = """

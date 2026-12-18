@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=8">
 <meta name="theme-color" content="#2b8ddc">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%232b8ddc'/><text x='50' y='66' font-size='48' text-anchor='middle'>🤖</text></svg>">
 </head>
@@ -43,8 +43,9 @@
     </div>
 
     <nav class="chats" aria-label="Botlar">
+      {% if chats|length > 6 %}<input type="search" class="chat-search" placeholder="Botni qidirish" aria-label="Botni qidirish" data-chat-search>{% endif %}
       {% for c in chats %}{% set b = c.bot %}
-      <a href="{{ url_for('b.dashboard', bot_id=b.id) }}" class="chat {{ 'on' if cur_bot and cur_bot.id == b.id }}"
+      <a href="{{ url_for('b.dashboard', bot_id=b.id) }}" class="chat {{ 'on' if cur_bot and cur_bot.id == b.id }}" data-chat="{{ (b.title ~ ' ' ~ (b.username or ''))|lower }}"
          title="{{ b.title }}{% if c.total %}: {% if c.pending.orders %}{{ c.pending.orders }} ta buyurtma, {% endif %}{{ c.pending.topups or 0 }} ta chek kutmoqda{% endif %}">
         <span class="av {{ b.type }} {{ '' if b.is_active else 'off' }}">{{ b.title[:1]|upper }}</span>
         <span class="meta"><b>{{ b.title }}</b><small>{% if b.username %}@{{ b.username }}{% else %}{{ bot_types[b.type].title }}{% endif %}{% if not b.is_active %}, to'xtatilgan{% endif %}</small></span>
@@ -105,7 +106,7 @@
 {% else %}
   {% block guest %}{% endblock %}
 {% endif %}
-<script src="{{ url_for('static', filename='app.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=8"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,5 +1,10 @@
 # O'zgarishlar tarixi
 
+## 3.3.1 — Ko'p botlar bilan ishlash
+- «Botlar» sahifasida qo'shish formasi barcha bot turlarini ko'rsatadi (P2P to'ldirish ham)
+- Yangi bot qo'shishda shu turdagi boshqa botdan sozlamalarni ko'chirish: matnlar, narxlar, kartalar, Telegram adminlari
+- Botlar ro'yxatida tur bo'yicha filtr va qidiruv; yon menyuda botlar ko'p bo'lsa qidiruv maydoni
+
 ## 3.3.0 — 💳 P2P to'ldirish boti
 - Yangi bot turi: mijoz summa kiritadi, karta rekvizitini oladi, «To'ladim» bosib chek skrinshotini yuboradi
 - Cheklar adminlarga Telegram'da «Tasdiqlash / Rad etish» tugmalari bilan keladi; panelda ham tasdiqlash mumkin (summani o'zgartirib)

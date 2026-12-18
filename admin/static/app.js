@@ -281,3 +281,28 @@ document.querySelectorAll("[data-theme-toggle]").forEach(b => b.addEventListener
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("theme", next); } catch (_) {}
 }));
+
+/* ---------- Yon menyu: botni qidirish (botlar ko'p bo'lsa) ---------- */
+document.querySelectorAll("[data-chat-search]").forEach(inp => inp.addEventListener("input", () => {
+  const q = inp.value.trim().toLowerCase().replace(/^@/, "");
+  document.querySelectorAll("[data-chat]").forEach(a => { a.hidden = !!q && !a.dataset.chat.includes(q); });
+}));
+
+/* ---------- Bot qo'shish: «sozlamalarni ko'chirish» faqat tanlangan turdagi botlarni ko'rsatadi ---------- */
+(() => {
+  const field = document.querySelector("[data-copy-field]");
+  if (!field) return;
+  const sel = field.querySelector("select");
+  const apply = () => {
+    const t = (document.querySelector("[data-type-pick]:checked") || {}).value;
+    let any = false;
+    sel.querySelectorAll("option[data-type]").forEach(o => {
+      o.hidden = o.disabled = o.dataset.type !== t;
+      if (!o.hidden) any = true;
+    });
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = "";
+    field.hidden = !any;
+  };
+  document.querySelectorAll("[data-type-pick]").forEach(r => r.addEventListener("change", apply));
+  apply();
+})();
