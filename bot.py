@@ -30,6 +30,9 @@ def load_type(bot_type: str):
     if bot_type == "stars":
         from bots import stars
         return stars
+    if bot_type == "p2p":
+        from bots import p2p
+        return p2p
     raise SystemExit(f"Noma'lum bot turi: {bot_type}")
 
 

@@ -1,5 +1,13 @@
 # O'zgarishlar tarixi
 
+## 3.3.0 — 💳 P2P to'ldirish boti
+- Yangi bot turi: mijoz summa kiritadi, karta rekvizitini oladi, «To'ladim» bosib chek skrinshotini yuboradi
+- Cheklar adminlarga Telegram'da «Tasdiqlash / Rad etish» tugmalari bilan keladi; panelda ham tasdiqlash mumkin (summani o'zgartirib)
+- Bir nechta karta, navbat bilan beriladi; har biriga kunlik limit
+- To'lov uchun vaqt, vaqti o'tgan to'lovlar avtomatik yopiladi (chekni 1 kun ichida yuborish mumkin)
+- Botdagi barcha matn va tugmalar paneldan tahrirlanadi
+- Xabar yuborishda «premiumlarga yubormaslik» tanlovi faqat kino botda ko'rinadi
+
 ## 3.2.0 — Stars botda ro'yxatdan o'tish
 - 📱 Yangi foydalanuvchi «Raqamni yuborish» tugmasi orqali telefon raqamini yuboradi, shundan keyingina botdan foydalanadi
 - Faqat o'z raqami qabul qilinadi; xohlasangiz faqat +998 raqamlar

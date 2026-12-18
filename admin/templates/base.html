@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
 <meta name="theme-color" content="#2b8ddc">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%232b8ddc'/><text x='50' y='66' font-size='48' text-anchor='middle'>🤖</text></svg>">
 </head>
@@ -45,7 +45,7 @@
     <nav class="chats" aria-label="Botlar">
       {% for c in chats %}{% set b = c.bot %}
       <a href="{{ url_for('b.dashboard', bot_id=b.id) }}" class="chat {{ 'on' if cur_bot and cur_bot.id == b.id }}"
-         title="{{ b.title }}{% if c.total %}: {{ c.pending.orders }} ta buyurtma, {{ c.pending.topups }} ta chek kutmoqda{% endif %}">
+         title="{{ b.title }}{% if c.total %}: {% if c.pending.orders %}{{ c.pending.orders }} ta buyurtma, {% endif %}{{ c.pending.topups or 0 }} ta chek kutmoqda{% endif %}">
         <span class="av {{ b.type }} {{ '' if b.is_active else 'off' }}">{{ b.title[:1]|upper }}</span>
         <span class="meta"><b>{{ b.title }}</b><small>{% if b.username %}@{{ b.username }}{% else %}{{ bot_types[b.type].title }}{% endif %}{% if not b.is_active %}, to'xtatilgan{% endif %}</small></span>
         {% if c.total %}<span class="unread">{{ c.total }}</span>{% endif %}
@@ -72,6 +72,11 @@
       <a href="{{ url_for('b.st_customers') }}" class="{{ 'active' if ep.startswith('st_customer') }}">{{ icon('users') }} Mijozlar</a>
       <a href="{{ url_for('b.st_shop') }}" class="{{ 'active' if ep.startswith('st_shop') or ep.startswith('st_package') or ep.startswith('st_premium') }}">{{ icon('sliders') }} Narxlar va to'lov</a>
       <a href="{{ url_for('b.st_growth') }}" class="{{ 'active' if ep.startswith('st_growth') or ep.startswith('st_promo') }}">{{ icon('gift2') }} Referal va promokod</a>
+      {% elif bt == 'p2p' %}
+      <a href="{{ url_for('b.p2p_requests') }}" class="{{ 'active' if ep.startswith('p2p_request') or ep == 'p2p_receipt' }}">{{ icon('wallet') }} To'lovlar{% if cur_pending.topups %}<span class="unread">{{ cur_pending.topups }}</span>{% endif %}</a>
+      <a href="{{ url_for('b.p2p_cards') }}" class="{{ 'active' if ep.startswith('p2p_card') }}">{{ icon('card') }} Kartalar</a>
+      <a href="{{ url_for('b.p2p_settings') }}" class="{{ 'active' if ep == 'p2p_settings' }}">{{ icon('sliders') }} To'lov sozlamalari</a>
+      <a href="{{ url_for('b.p2p_texts') }}" class="{{ 'active' if ep == 'p2p_texts' }}">{{ icon('type') }} Matnlar va tugmalar</a>
       {% endif %}
       <a href="{{ url_for('b.broadcasts') }}" class="{{ 'active' if ep.startswith('broadcast') }}">{{ icon('mega') }} Xabar yuborish</a>
       <a href="{{ url_for('b.channels') }}" class="{{ 'active' if ep.startswith('channel') }}">{{ icon('bell') }} Majburiy obuna</a>
@@ -100,7 +105,7 @@
 {% else %}
   {% block guest %}{% endblock %}
 {% endif %}
-<script src="{{ url_for('static', filename='app.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=7"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

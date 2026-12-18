@@ -7,6 +7,7 @@ Hozircha ikki xil bot bor:
 
 - **🎬 Kino bot**: foydalanuvchi 5 xonali kodni yuboradi, bot kinoni jo'natadi. Premium obuna (Telegram Stars) bor.
 - **⭐ Stars sotuvchi bot**: foydalanuvchi balansini to'ldiradi (karta + chek, Click, Payme) va Telegram Stars yoki Telegram Premium buyurtma qiladi. Buyurtmani admin bajaradi. Referal dasturi va promokodlar ham bor.
+- **💳 P2P to'ldirish boti**: mijoz biror xizmatdagi (masalan, sayt) balansini to'ldirmoqchi bo'ladi: summa kiritadi, bot karta rekvizitini beradi, mijoz «To'ladim» bosib chek skrinshotini yuboradi, admin tasdiqlaydi.
 
 Ikkala turda ham bor: majburiy obuna (zayavkali kanallar bilan), tugmali reklama va xabarlar, statistika.
 
@@ -21,14 +22,15 @@ Panelda adminlar ikki xil bo'ladi:
 kino-bot/
 ├── run.py               # Panel + har bir botni alohida jarayonda ishga tushiradi va kuzatadi (asosiy)
 ├── bot.py               # Bitta botni ishga tushirish: python bot.py --bot ID
-├── bots/                # Bot turlari: common.py (obuna, reklama), kino.py, stars.py
+├── bots/                # Bot turlari: common.py (obuna, reklama), kino.py, stars.py, p2p.py
 ├── registry.py          # Platforma: botlar ro'yxati, adminlar, ruxsatlar (panel.db)
 ├── database.py          # Har bir botning bazasi (alohida fayl)
 ├── stars_db.py          # Stars bot: balans, buyurtmalar, to'lovlar
+├── p2p_db.py            # P2P bot: kartalar, to'lovlar, matnlar
 ├── payments.py          # Click/Payme to'lov havolalari
 ├── updater.py           # Paneldan xavfsiz yangilash
 ├── selftest.py          # Yangi versiyani o'rnatishdan oldingi sinov
-├── admin/app.py         # Web admin panel (+ platform_views, stars_views, payment_api)
+├── admin/app.py         # Web admin panel (+ platform_views, stars_views, p2p_views, payment_api)
 ├── admin/templates/     # Panel sahifalari
 ├── admin/static/        # Dizayn (CSS) va JS
 ├── database.py          # Baza (umumiy)
@@ -160,6 +162,36 @@ Qo'shimcha imkoniyatlar:
 
 > Click va Payme ishlashi uchun panel **https** manzilda ochiq bo'lishi va `.env` da `PUBLIC_URL` yozilgan bo'lishi kerak. `/pay/...` manzillari login so'ramaydi, ular imzo yoki kalit bilan himoyalangan.
 > Haqiqiy to'lovlarni yoqishdan oldin Payme test kassasida (Test rejimi) va Click test muhitida sinab ko'ring.
+
+### 💳 P2P to'ldirish boti
+
+Paneldagi **Botlar** sahifasida bot qo'shayotganda turini «P2P to'ldirish» qilib tanlang.
+
+Mijoz uchun jarayon:
+
+1. «💳 Balansni to'ldirish» tugmasini bosadi.
+2. Xizmatdagi ID raqamini yozadi (bu qadamni o'chirib qo'yish mumkin).
+3. Summani yozadi yoki tezkor tugmadan tanlaydi.
+4. Bot karta raqamini, egasini va summani yuboradi. Karta raqami bosilganda nusxalanadi.
+5. Mijoz pulni o'tkazadi, «✅ To'ladim» ni bosadi va chek skrinshotini yuboradi.
+
+Admin uchun:
+
+- Chek **botning Telegram adminlariga** keladi. Ular «Bot sozlamalari» bo'limida kiritiladi. Chek ostida «✅ Tasdiqlash» va «❌ Rad etish» tugmalari bo'ladi. Rad etishda tayyor sababni tanlash yoki o'z sababini yozish mumkin.
+- Xuddi shu chekni panelning **To'lovlar** bo'limida ham ko'rasiz. Tasdiqlashda summani chekdagi haqiqiy summaga o'zgartirish mumkin.
+- Qaysi joyda tasdiqlansa ham, mijozga natija boradi. Boshqa adminlardagi chek xabaridan tugmalar olib tashlanadi, o'rniga natija yoziladi.
+
+Pulni xizmatdagi hisobga (masalan, saytdagi balansga) admin o'zi tushiradi, keyin «Tasdiqlash» ni bosadi. Bot pul ushlamaydi va saytga ulanmaydi.
+
+Panelda quyidagilar sozlanadi:
+
+- **Kartalar**: bir nechta karta qo'shish mumkin. Mijozga navbat bilan, eng uzoq ishlatilmagan faol karta beriladi. Har bir kartaga kunlik limit qo'yish mumkin: limitga yetgan karta o'sha kuni berilmaydi.
+- **To'lov sozlamalari**: xizmat nomi, ID so'rash, eng kam va eng ko'p summa, tezkor summalar, to'lov uchun vaqt, telefon raqami majburiyligi.
+  - Belgilangan vaqtda chek yuborilmasa, to'lov «vaqti tugagan» bo'ladi va karta limiti bo'shaydi.
+  - Mijoz kech to'lagan bo'lsa, chekni 1 kun ichida baribir yubora oladi.
+- **Matnlar va tugmalar**: bot yozadigan har bir xabar va menyu tugmalarining nomi. Maydonni bo'sh qoldirsangiz, standart matn ishlatiladi.
+
+> Shaxsiy kartaga tadbirkorlik to'lovlarini qabul qilish bank shartlari va soliq qoidalariga zid bo'lishi mumkin. Bu masalani bankingiz bilan aniqlashtiring.
 
 ### Kino qo'shish (link orqali)
 1. Kinolar uchun kanal oching (maxfiy bo'lgani yaxshi) va **botni admin qiling**.

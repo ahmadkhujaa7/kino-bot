@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Matnlar va tugmalar{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Matnlar va tugmalar</h1><p>Bot yozadigan har bir xabar. Bo'sh qoldirsangiz, standart matn ishlatiladi.</p></div></div>
+
+<form method="post" style="max-width:860px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card">
+    <h2 class="section-title">Tugmalar</h2>
+    <div class="split">
+      {% for k, (label, default) in buttons.items() %}
+      <div class="field"><label for="{{ k }}">{{ label }}</label>
+        <input type="text" id="{{ k }}" name="{{ k }}" value="{{ cur[k] }}" placeholder="{{ default }}" maxlength="40"></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="section-title">Xabarlar</h2>
+    <div class="hint" style="margin-bottom:14px">HTML: &lt;b&gt;qalin&lt;/b&gt;, &lt;i&gt;kursiv&lt;/i&gt;, &lt;code&gt;bosganda nusxalanadi&lt;/code&gt;, &lt;a href="..."&gt;havola&lt;/a&gt;.
+      Qiymati bo'sh o'zgaruvchi turgan qator chiqmaydi (masalan, bank kiritilmagan bo'lsa).</div>
+    {% for k, (label, default, vars) in texts.items() %}
+    <div class="field"><label for="{{ k }}">{{ label }}</label>
+      <textarea id="{{ k }}" name="{{ k }}" rows="{{ 9 if k == 'requisites' else 4 }}" placeholder="{{ default }}">{{ cur[k] }}</textarea>
+      {% if vars %}<div class="hint">O'zgaruvchilar: {% for v in vars.split(', ') %}<code>{{ '{' ~ v ~ '}' }}</code>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</div>
+    {% endfor %}
+  </div>
+  <div class="save-bar"><button class="btn">{{ icon('check') }} Saqlash</button></div>
+</form>
+{% endblock %}

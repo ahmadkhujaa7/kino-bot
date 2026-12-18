@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}To'lov sozlamalari{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>To'lov sozlamalari</h1><p>Qaysi xizmat uchun, qancha summa va qancha vaqt ichida to'lanadi</p></div></div>
+
+<form method="post" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="service">Xizmat nomi</label>
+    <input type="text" id="service" name="p2p_service" value="{{ cfg.p2p_service }}" placeholder="fikrlash.uz">
+    <div class="hint">Matnlarda <code>{service}</code> o'rniga qo'yiladi.</div></div>
+
+  <h2 class="section-title">Hisob ID'si</h2>
+  <label class="switch" style="margin-bottom:10px"><input type="checkbox" name="p2p_ask_account" value="1" {{ 'checked' if cfg.p2p_ask_account == '1' }}><span class="tg"></span>Mijozdan xizmatdagi ID'sini so'rash</label>
+  <label class="switch" style="margin-bottom:16px"><input type="checkbox" name="p2p_account_digits" value="1" {{ 'checked' if cfg.p2p_account_digits == '1' }}><span class="tg"></span>ID faqat raqamlardan iborat</label>
+
+  <h2 class="section-title">Summa va vaqt</h2>
+  <div class="split">
+    <div class="field"><label for="min">Eng kam summa, so'm</label><input type="text" id="min" name="p2p_min" value="{{ cfg.p2p_min }}" inputmode="numeric"></div>
+    <div class="field"><label for="max">Eng ko'p summa, so'm</label><input type="text" id="max" name="p2p_max" value="{{ cfg.p2p_max }}" inputmode="numeric"></div>
+  </div>
+  <div class="field"><label for="quick">Tezkor summa tugmalari</label>
+    <input type="text" id="quick" name="p2p_quick" value="{{ cfg.p2p_quick }}" placeholder="20000,50000,100000">
+    <div class="hint">Vergul bilan, ko'pi bilan 6 ta. Bo'sh bo'lsa, mijoz summani o'zi yozadi.</div></div>
+  <div class="field"><label for="minutes">To'lov uchun vaqt, daqiqa</label>
+    <input type="text" id="minutes" name="p2p_minutes" value="{{ cfg.p2p_minutes }}" inputmode="numeric">
+    <div class="hint">Shu vaqtda chek yuborilmasa, to'lov «vaqti tugagan» bo'ladi va karta limiti bo'shaydi. Mijoz kech to'lagan bo'lsa ham, 1 kun ichida chekni yubora oladi.</div></div>
+
+  <h2 class="section-title">Ro'yxatdan o'tish</h2>
+  <label class="switch" style="margin-bottom:18px"><input type="checkbox" name="p2p_require_phone" value="1" {{ 'checked' if cfg.p2p_require_phone == '1' }}><span class="tg"></span>Telefon raqamini yuborish majburiy</label>
+
+  <div><button class="btn">{{ icon('check') }} Saqlash</button></div>
+</form>
+{% endblock %}

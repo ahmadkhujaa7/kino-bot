@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}To'lovlar{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>To'lovlar</h1><p>Chekni tekshiring, pulni hisobga tushiring va tasdiqlang. Mijozga natija avtomatik boradi.</p></div>
+</div>
+<form method="get" class="row" style="margin-bottom:14px;flex-wrap:nowrap;max-width:560px">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="#, hisob ID, ism yoki telefon" aria-label="Qidirish" style="flex:1;min-width:0">
+  <button class="btn ghost">{{ icon('search') }} Qidirish</button>
+</form>
+
+<div class="tabbar">
+  {% for k, v in tabs.items() %}
+  <a href="{{ url_for('b.p2p_requests', tab=k, q=q or None) }}" class="{{ 'on' if tab == k }}">{{ v }}<span class="cnt">{{ counts.get(k, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  {% if rows %}
+  <div style="overflow-x:auto">
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Chek</th><th>Summa va hisob</th><th class="hide-m">Mijoz</th><th class="hide-m">Karta</th><th class="hide-m">Vaqt</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><span class="chip">#{{ r.id }}</span></td>
+      <td>{% if r.file_id %}<a href="{{ url_for('b.p2p_receipt', rid=r.id) }}" target="_blank" rel="noopener"><img class="cheque-thumb" src="{{ url_for('b.p2p_receipt', rid=r.id) }}" alt="Chek #{{ r.id }}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📄 Ochish',className:'muted'}))"></a>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="title-cell"><b>{{ (r.credited or r.amount)|num }} so'm</b>{% if r.credited and r.credited != r.amount %}<small>so'ralgan {{ r.amount|num }}</small>{% endif %}
+        {% if r.account %}<div class="acct">hisob <code>{{ r.account }}</code><button type="button" class="btn-icon" data-copy="{{ r.account }}" title="Nusxalash" aria-label="Hisob ID'sini nusxalash">{{ icon('copy') }}</button></div>{% endif %}</td>
+      <td class="hide-m title-cell"><b>{{ r.full_name or r.user_id }}</b><small>{% if r.phone %}<a href="tel:{{ r.phone }}">{{ r.phone }}</a> · {% endif %}{% if r.username %}@{{ r.username }} · {% endif %}ID {{ r.user_id }}</small></td>
+      <td class="hide-m title-cell"><b class="nowrap">···· {{ (r.card_number or '')[-4:] }}</b><small>{{ r.card_owner }}{% if r.card_bank %}, {{ r.card_bank }}{% endif %}</small></td>
+      <td class="hide-m muted">{{ r.created_at|dt('%d.%m %H:%M') }}{% if r.paid_at %}<br><small>chek {{ r.paid_at|dt('%H:%M') }}</small>{% endif %}{% if r.processed_at and r.processed_by %}<br><small>{{ r.processed_by }}, {{ r.processed_at|dt('%d.%m %H:%M') }}</small>{% endif %}</td>
+      <td class="actions">
+        {% if r.status in ('review', 'waiting', 'expired') %}
+        <form method="post" action="{{ url_for('b.p2p_request_approve', rid=r.id) }}" class="inline-form" data-confirm="Pul hisobga tushirildimi? Mijozga «tasdiqlandi» xabari boradi.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="text" name="amount" value="{{ r.amount }}" inputmode="numeric" title="Chekdagi haqiqiy summa" aria-label="Tasdiqlanadigan summa">
+          <button class="btn sm success">{{ icon('check') }} Tasdiqlash</button>
+        </form>
+        <details style="margin-top:6px">
+          <summary class="muted" style="font-size:12px">Rad etish</summary>
+          <form method="post" action="{{ url_for('b.p2p_request_reject', rid=r.id) }}" class="inline-form" style="margin-top:6px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="reason" placeholder="Sabab: pul tushmadi" aria-label="Rad etish sababi">
+            <button class="btn sm danger">Rad etish</button>
+          </form>
+        </details>
+        {% else %}
+        <span class="badge {{ badge[r.status][0] }}">{{ badge[r.status][1] }}</span>{% if r.reason %}<div class="muted" style="font-size:12px">{{ r.reason }}</div>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="big">{{ '🎉' if tab == 'review' and not q else '💳' }}</div>{{ "Tekshiriladigan chek yo'q" if tab == 'review' and not q else "Bu bo'limda hech narsa yo'q" }}</div>
+  {% endif %}
+</div>
+{% endblock %}

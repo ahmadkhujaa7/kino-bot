@@ -102,9 +102,28 @@ def t_stars_features():
         database.reset(token)
 
 
+def t_p2p_features():
+    import database
+    import p2p_db
+    import registry
+    b = _first_bot("p2p")
+    if not b:
+        return
+    token = database.use(registry.bot_db_path(b))
+    try:
+        uid = 999_000_000_004
+        database.add_user(uid, "selftest", None)
+        p2p_db.render("requisites", id=1, amount="1", card="", owner="", bank="", account="", minutes=1)
+        p2p_db.expire_old()
+        p2p_db.stats()
+        p2p_db.cards_today()
+    finally:
+        database.reset(token)
+
+
 def t_bot_import():
     import bot  # noqa: F401
-    from bots import common, kino, stars  # noqa: F401  (aiogram o'rnatilgan va kod import bo'ladi)
+    from bots import common, kino, p2p, stars  # noqa: F401  (aiogram o'rnatilgan va kod import bo'ladi)
 
 
 def t_panel():
@@ -123,6 +142,8 @@ def t_panel():
             pages += [f"{base}/movies", f"{base}/movies/add", f"{base}/premium"]
         elif b["type"] == "stars":
             pages += [f"{base}/orders", f"{base}/topups", f"{base}/customers", f"{base}/shop", f"{base}/growth"]
+        elif b["type"] == "p2p":
+            pages += [f"{base}/p2p/requests", f"{base}/p2p/cards", f"{base}/p2p/settings", f"{base}/p2p/texts"]
     for url in pages:
         code = c.get(url).status_code
         assert code == 200, f"{url} → HTTP {code}"
@@ -134,6 +155,7 @@ if __name__ == "__main__":
     check("Bazalar va migratsiyalar", t_db)
     check("Kino bot (premium, zayavka)", t_kino_features)
     check("Stars bot (balans, buyurtma)", t_stars_features)
+    check("P2P bot (to'lovlar)", t_p2p_features)
     check("Bot kodi", t_bot_import)
     check("Admin panel sahifalari", t_panel)
     print("OK")

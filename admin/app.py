@@ -238,8 +238,8 @@ def bot_info() -> dict:
 
 
 def _pending_counts(bot) -> dict:
-    """Stars bot uchun kutilayotgan ishlar (yon menyudagi «o'qilmagan» belgisi)."""
-    if bot["type"] != "stars":
+    """Kutilayotgan ishlar (yon menyudagi «o'qilmagan» belgisi): Stars — buyurtma va cheklar, P2P — cheklar."""
+    if bot["type"] not in ("stars", "p2p"):
         return {}
     path = registry.bot_db_path(bot)
     if not path.exists():
@@ -247,6 +247,8 @@ def _pending_counts(bot) -> dict:
     token = db.use(path)
     try:
         with db.get_db() as conn:
+            if bot["type"] == "p2p":
+                return {"topups": conn.execute("SELECT COUNT(*) FROM p2p_requests WHERE status='review'").fetchone()[0]}
             return {"orders": conn.execute("SELECT COUNT(*) FROM st_orders WHERE status='pending'").fetchone()[0],
                     "topups": conn.execute("SELECT COUNT(*) FROM st_topups WHERE status='pending'").fetchone()[0]}
     except Exception:
@@ -376,9 +378,10 @@ KINO_ONLY = {"movies", "movie_add", "movie_edit", "movie_delete", "api_new_code"
 
 @bp.before_request
 def check_bot_type():
-    """Kino sahifalari faqat kino botda, Stars sahifalari (st_*) faqat Stars botda ochiladi."""
+    """Kino sahifalari faqat kino botda, Stars (st_*) — Stars botda, P2P (p2p_*) — P2P botda ochiladi."""
     name = (request.endpoint or "").split(".", 1)[-1]
-    if (name in KINO_ONLY and g.bot["type"] != "kino") or (name.startswith("st_") and g.bot["type"] != "stars"):
+    if (name in KINO_ONLY and g.bot["type"] != "kino") or (name.startswith("st_") and g.bot["type"] != "stars") \
+            or (name.startswith("p2p_") and g.bot["type"] != "p2p"):
         abort(404)
 
 
@@ -388,6 +391,9 @@ def dashboard():
     if g.bot["type"] == "stars":
         import stars_views
         return stars_views.st_dashboard()
+    if g.bot["type"] == "p2p":
+        import p2p_views
+        return p2p_views.p2p_dashboard()
     with db.get_db() as conn:
         top = conn.execute("SELECT * FROM movies ORDER BY views DESC, id DESC LIMIT 5").fetchall()
         latest_users = conn.execute("SELECT * FROM users ORDER BY joined_at DESC LIMIT 6").fetchall()
@@ -883,7 +889,7 @@ def settings():
     is_kino = g.bot["type"] == "kino"
     if request.method == "POST":
         welcome = request.form.get("welcome_text", "").strip()
-        key = "welcome_text" if is_kino else "st_welcome_text"
+        key = {"kino": "welcome_text", "stars": "st_welcome_text"}.get(g.bot["type"], "p2p_t_welcome")
         raw_ids = request.form.get("admin_ids", "").replace(" ", "")
         ids = [x for x in raw_ids.split(",") if x]
         if not welcome:
@@ -901,6 +907,9 @@ def settings():
         return redirect(url_for("b.settings"))
     if is_kino:
         welcome = db.get_setting("welcome_text")
+    elif g.bot["type"] == "p2p":
+        import p2p_db
+        welcome = p2p_db.text("welcome")
     else:
         import stars_db
         welcome = stars_db.setting("st_welcome_text")
@@ -1093,6 +1102,7 @@ def system_backup(name):
 
 import platform_views  # noqa: E402,F401  (Botlar, Adminlar, Profil)
 import stars_views  # noqa: E402,F401  (Stars bot sahifalari — bp ga qo'shiladi)
+import p2p_views  # noqa: E402,F401  (P2P to'ldirish boti sahifalari)
 import payment_api  # noqa: E402,F401  (Click/Payme webhook'lari)
 
 app.register_blueprint(bp)

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Umumiy holat{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>{{ cur_bot.title }}</h1><p>P2P orqali balans to'ldirish boti</p></div>
+  <div class="row">
+    <a class="btn" href="{{ url_for('b.p2p_requests') }}">{{ icon('wallet') }} Cheklar{% if x.review %} ({{ x.review }}){% endif %}</a>
+  </div>
+</div>
+
+{% for msg, link, label in setup %}
+<div class="note warn">{{ icon('clock') }}<span>{{ msg }} <a href="{{ link }}">{{ label }}</a></span></div>
+{% endfor %}
+{% if x.review %}
+<div class="note warn">{{ icon('clock') }}<span><a href="{{ url_for('b.p2p_requests') }}">{{ x.review }} ta chek</a> tekshirilmagan. Mijozlar javob kutmoqda.</span></div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat hl"><div class="ic c4">{{ icon('wallet') }}</div><div><div class="n">{{ x.today_sum|num }}</div><div class="l">Bugun tushgan, so'm ({{ x.today_count }} ta)</div></div></div>
+  <div class="stat"><div class="ic c2">{{ icon('trend') }}</div><div><div class="n">{{ x.total_sum|num }}</div><div class="l">Jami tushgan, so'm ({{ x.total_count|num }} ta)</div></div></div>
+  <div class="stat"><div class="ic c5">{{ icon('clock') }}</div><div><div class="n">{{ x.review }}</div><div class="l">Tekshirish kerak; to'lov kutilmoqda: {{ x.waiting }}</div></div></div>
+  <div class="stat"><div class="ic c1">{{ icon('users') }}</div><div><div class="n">{{ s.users|num }}</div><div class="l">Foydalanuvchilar, to'lagan: {{ x.payers|num }}</div></div></div>
+  <div class="stat"><div class="ic c3">{{ icon('card') }}</div><div><div class="n">{{ x.cards }}</div><div class="l">Faol karta</div></div></div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>{{ icon('trend') }} Tasdiqlangan to'lovlar, oxirgi 14 kun</h2><span class="muted">bugun {{ x.today_sum|num }} so'm</span></div>
+  <div class="chart gold">
+    {% for c in chart %}
+    <div class="bar" title="{{ c.label }}: {{ c.value|num }} so'm">
+      <span class="v">{{ ((c.value / 1000)|round(0)|int ~ 'k') if c.value >= 1000 else (c.value if c.value else '') }}</span>
+      <div style="height:{{ ((c.value / peak) * 140)|round|int }}px"></div>
+      <small>{{ c.label[:2] }}</small>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>{{ icon('wallet') }} Oxirgi to'lovlar</h2><a href="{{ url_for('b.p2p_requests', tab='approved') }}">Barchasi</a></div>
+  {% if latest %}
+  <ul class="list">
+    {% for r in latest %}
+    <li><span class="chip">#{{ r.id }}</span>
+      <div class="grow"><b>{{ (r.credited or r.amount)|num }} so'm</b><small>{% if r.account %}hisob {{ r.account }}, {% endif %}{{ r.full_name or r.user_id }}, {{ r.created_at|dt('%d.%m %H:%M') }}</small></div>
+      <span class="badge {{ badge[r.status][0] }}">{{ badge[r.status][1] }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty"><div class="big">💳</div>To'lovlar shu yerda paydo bo'ladi</div>{% endif %}
+</div>
+{% endblock %}

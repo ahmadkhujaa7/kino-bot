@@ -14,6 +14,7 @@ import config
 BOT_TYPES = {
     "kino": {"title": "Kino bot", "icon": "🎬"},
     "stars": {"title": "Stars sotuvchi", "icon": "⭐"},
+    "p2p": {"title": "P2P to'ldirish", "icon": "💳"},
 }
 
 SCHEMA = """

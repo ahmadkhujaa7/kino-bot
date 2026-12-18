@@ -14,7 +14,7 @@
     <label for="ids">Botning Telegram adminlari (ID)</label>
     <input type="text" id="ids" name="admin_ids" value="{{ admin_ids }}" placeholder="123456789, 987654321">
     <div class="hint">Shu ID'lar: majburiy obunasiz foydalanadi, test xabarlarni oladi,
-      {% if cur_bot.type == 'stars' %}yangi buyurtma va cheklar haqida xabar oladi{% else %}yangi to'lovlar haqida xabar oladi{% endif %}, /stat buyrug'ini ishlata oladi.
+      {% if cur_bot.type == 'stars' %}yangi buyurtma va cheklar haqida xabar oladi{% elif cur_bot.type == 'p2p' %}cheklarni oladi va ularni Telegram'da tasdiqlay oladi{% else %}yangi to'lovlar haqida xabar oladi{% endif %}, /stat buyrug'ini ishlata oladi.
       {% if env_admins and not admin_ids %}Hozir .env dagi ADMIN_IDS ishlatilmoqda: {{ env_admins|join(', ') }}.{% endif %}
       ID'ni @userinfobot orqali bilasiz.</div>
   </div>

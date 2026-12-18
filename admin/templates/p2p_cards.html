@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Kartalar{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Kartalar</h1><p>Mijozga navbat bilan, eng uzoq ishlatilmagan faol karta beriladi. Kunlik limitga yetgan karta o'sha kuni berilmaydi.</p></div></div>
+
+<div class="grid g-main" style="align-items:start">
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('card') }} Kartalar</h2><span class="muted">{{ cards|length }} ta</span></div>
+    {% if cards %}
+    <ul class="list">
+      {% for c in cards %}
+      <li>
+        <div class="pkg-ico {{ '' if c.is_active else 'off' }}">💳</div>
+        <div class="grow"><b class="nowrap">{{ c.number[:4] }} {{ c.number[4:8] }} {{ c.number[8:12] }} {{ c.number[12:] }}</b>
+          <small>{{ c.owner }}{% if c.bank %}, {{ c.bank }}{% endif %}. Bugun {{ today.get(c.id, 0)|num }}{% if c.daily_limit %} / {{ c.daily_limit|num }}{% endif %} so'm, jami {{ c.uses }} marta berilgan{% if not c.is_active %}. To'xtatilgan{% endif %}</small></div>
+        <a class="btn sm ghost" href="{{ url_for('b.p2p_cards', edit=c.id) }}">{{ icon('edit') }} Tahrirlash</a>
+        <form method="post" action="{{ url_for('b.p2p_card_action', cid=c.id, action='toggle') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn sm {{ 'ghost' if c.is_active else 'success' }}">{{ "To'xtatish" if c.is_active else 'Yoqish' }}</button>
+        </form>
+        <form method="post" action="{{ url_for('b.p2p_card_action', cid=c.id, action='delete') }}" class="inline" data-confirm="Karta o'chirilsinmi?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn-icon red" aria-label="Kartani o'chirish">{{ icon('trash') }}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty"><div class="big">💳</div>Birinchi kartani qo'shing. Kartasiz bot mijozga «to'lov qabul qilinmayapti» deydi.</div>{% endif %}
+  </div>
+
+  <form method="post" action="{{ url_for('b.p2p_card_save') }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+    <h2 class="section-title">{{ "Kartani tahrirlash" if edit else "Karta qo'shish" }}</h2>
+    <div class="field"><label for="number">Karta raqami</label>
+      <input type="text" id="number" name="number" value="{{ edit.number if edit else '' }}" inputmode="numeric" placeholder="8600 0000 0000 0000" required></div>
+    <div class="field"><label for="owner">Karta egasi</label>
+      <input type="text" id="owner" name="owner" value="{{ edit.owner if edit else '' }}" placeholder="Aliyev A." required></div>
+    <div class="field"><label for="bank">Bank yoki karta turi</label>
+      <input type="text" id="bank" name="bank" value="{{ edit.bank if edit else '' }}" placeholder="Uzcard, Humo" list="banks">
+      <datalist id="banks"><option value="Uzcard"><option value="Humo"><option value="Visa"></datalist>
+      <div class="hint">Bo'sh qoldirsangiz, rekvizitda bu qator chiqmaydi.</div></div>
+    <div class="split">
+      <div class="field"><label for="limit">Kunlik limit, so'm</label>
+        <input type="text" id="limit" name="daily_limit" value="{{ edit.daily_limit if edit else 0 }}" inputmode="numeric">
+        <div class="hint">0 — cheksiz.</div></div>
+      <div class="field"><label for="sort">Tartib</label>
+        <input type="text" id="sort" name="sort" value="{{ edit.sort if edit else 0 }}" inputmode="numeric"></div>
+    </div>
+    <div class="row"><button class="btn">{{ icon('check') }} Saqlash</button>{% if edit %}<a class="btn ghost" href="{{ url_for('b.p2p_cards') }}">Bekor qilish</a>{% endif %}</div>
+  </form>
+</div>
+{% endblock %}

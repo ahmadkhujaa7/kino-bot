@@ -207,6 +207,40 @@ CREATE TABLE IF NOT EXISTS st_promos (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 💳 P2P to'ldirish boti: mijoz kartaga o'tkazadi, chek yuboradi, admin tasdiqlaydi
+CREATE TABLE IF NOT EXISTS p2p_cards (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    number      TEXT NOT NULL,
+    owner       TEXT NOT NULL DEFAULT '',
+    bank        TEXT NOT NULL DEFAULT '',
+    daily_limit INTEGER NOT NULL DEFAULT 0,      -- 0 — cheksiz
+    is_active   INTEGER NOT NULL DEFAULT 1,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    uses        INTEGER NOT NULL DEFAULT 0,
+    last_used_at TIMESTAMP,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS p2p_requests (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL,
+    account      TEXT NOT NULL DEFAULT '',       -- xizmatdagi hisob (ID, login)
+    amount       INTEGER NOT NULL,               -- mijoz kiritgan summa
+    credited     INTEGER,                        -- admin tasdiqlagan haqiqiy summa
+    card_id      INTEGER,
+    card_number  TEXT, card_owner TEXT, card_bank TEXT,
+    status       TEXT NOT NULL DEFAULT 'waiting', -- waiting | review | approved | rejected | cancelled | expired
+    file_id      TEXT, file_kind TEXT,
+    reason       TEXT,
+    admin_msgs   TEXT,                           -- adminlarga yuborilgan xabarlar [[chat_id, message_id], ...]
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    paid_at      TIMESTAMP,
+    processed_at TIMESTAMP,
+    processed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_p2p_req_status ON p2p_requests (status, id);
+CREATE INDEX IF NOT EXISTS idx_p2p_req_user ON p2p_requests (user_id, id);
+
 CREATE TABLE IF NOT EXISTS st_promo_uses (
     promo_id   INTEGER NOT NULL,
     user_id    INTEGER NOT NULL,
