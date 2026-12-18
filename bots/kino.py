@@ -102,8 +102,9 @@ async def cmd_start(message: Message, command: CommandObject, bot: Bot):
     db.add_user(u.id, u.full_name, u.username)
 
     # t.me/bot?start=12345 havolasi orqali kelsa — darhol kinoni beramiz
-    if command.args:
-        await handle_code(bot, message.chat.id, u.id, command.args.strip())
+    code = db.normalize_code(command.args) if command.args else None
+    if code:
+        await handle_code(bot, message.chat.id, u.id, code)
         return
 
     if await require_subscription(bot, message.chat.id, u.id):
@@ -271,8 +272,8 @@ async def premium_reminder_worker(bot: Bot) -> None:
 async def on_code(message: Message, bot: Bot):
     u = message.from_user
     db.add_user(u.id, u.full_name, u.username)
-    code = message.text.strip()
-    if not code.isdigit() or len(code) > 10:
+    code = db.normalize_code(message.text)
+    if not code:
         await message.answer("🔢 Iltimos, faqat kino kodini yuboring (masalan: <code>48213</code>).")
         return
     await handle_code(bot, message.chat.id, u.id, code)

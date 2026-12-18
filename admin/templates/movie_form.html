@@ -17,10 +17,12 @@
       <label for="code">Kino kodi</label>
       <div class="input-group">
         <input type="text" id="code" name="code" class="code-input" value="{{ movie.code or '' }}" required
-               inputmode="numeric" pattern="\d{5}" maxlength="5" title="5 xonali raqam">
-        <button type="button" class="btn soft" data-newcode="#code" title="Yangi tasodifiy kod">{{ icon('dice') }} Yangi kod</button>
+               inputmode="numeric" pattern="[0-9]{1,9}" maxlength="9" title="1 xonalidan 9 xonagacha raqam" autocomplete="off"
+               aria-describedby="code-status" data-code-check="{{ url_for('b.api_check_code') }}" data-movie-id="{{ movie.id or '' }}">
+        <button type="button" class="btn soft" data-newcode="#code" data-url="{{ url_for('b.api_new_code') }}" title="Yangi tasodifiy kod">{{ icon('dice') }} Yangi kod</button>
       </div>
-      <div class="hint">5 xonali tasodifiy kod avtomatik beriladi. Foydalanuvchi botga shu kodni yozadi.</div>
+      <div class="code-status" id="code-status" aria-live="polite"></div>
+      <div class="hint">Bot 5 xonali bo'sh kod taklif qiladi. Xohlasangiz, o'zingiz 1 xonalidan 9 xonagacha istalgan kod yozing, masalan <code>7</code> yoki <code>2024</code>. Foydalanuvchi botga shu kodni yozadi.</div>
     </div>
 
     <div class="field">

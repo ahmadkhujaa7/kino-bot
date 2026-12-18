@@ -383,7 +383,30 @@ def get_active_channels() -> list[sqlite3.Row]:
         return db.execute("SELECT * FROM channels WHERE is_active=1 ORDER BY id").fetchall()
 
 
+CODE_MAX_LEN = 9
+
+
+def normalize_code(raw) -> str | None:
+    """Kino kodi: 1 xonalidan 9 xonagacha raqam. Bo'shliqlar va boshidagi nollar olib tashlanadi
+    («0042» → «42»), shunda foydalanuvchi qanday yozsa ham bitta kino topiladi."""
+    s = str(raw or "").replace(" ", "").strip()
+    if not s.isdigit():
+        return None
+    s = s.lstrip("0")
+    return s if 1 <= len(s) <= CODE_MAX_LEN else None
+
+
+def code_owner(code: str, exclude_id=None, conn=None):
+    """Kod band bo'lsa, uni egallagan kino (id, title); bo'sh bo'lsa None."""
+    q = "SELECT id, title FROM movies WHERE code=? AND id IS NOT ?"
+    if conn is not None:
+        return conn.execute(q, (code, exclude_id)).fetchone()
+    with get_db() as db:
+        return db.execute(q, (code, exclude_id)).fetchone()
+
+
 def get_movie_by_code(code: str):
+    code = normalize_code(code) or code
     with get_db() as db:
         return db.execute("SELECT * FROM movies WHERE code=?", (code,)).fetchone()
 

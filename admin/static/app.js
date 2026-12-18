@@ -47,8 +47,8 @@
 
   // Yangi 5 xonali kod
   $$("[data-newcode]").forEach(b => b.addEventListener("click", async () => {
-    const r = await fetch("/api/new-code");
-    if (r.ok) { const j = await r.json(); const inp = $(b.dataset.newcode); inp.value = j.code; inp.focus(); }
+    const r = await fetch(b.dataset.url || "api/new-code");
+    if (r.ok) { const j = await r.json(); const inp = $(b.dataset.newcode); inp.value = j.code; inp.focus(); inp.dispatchEvent(new Event("input")); }
   }));
 
   // ---------- Telegram HTML → xavfsiz preview ----------
@@ -306,3 +306,26 @@ document.querySelectorAll("[data-chat-search]").forEach(inp => inp.addEventListe
   document.querySelectorAll("[data-type-pick]").forEach(r => r.addEventListener("change", apply));
   apply();
 })();
+
+/* ---------- Kino kodi: band yoki bo'sh ekanini yozayotganda tekshirish ---------- */
+document.querySelectorAll("[data-code-check]").forEach(inp => {
+  const out = document.getElementById("code-status");
+  const initial = inp.value.trim();
+  let timer, seq = 0;
+  const check = async () => {
+    const v = inp.value.trim();
+    if (!v) { out.textContent = ""; out.className = "code-status"; inp.setCustomValidity(""); return; }
+    if (inp.dataset.movieId && v === initial) { out.textContent = "Joriy kod"; out.className = "code-status"; inp.setCustomValidity(""); return; }
+    const my = ++seq;
+    try {
+      const r = await fetch(inp.dataset.codeCheck + "?code=" + encodeURIComponent(v) + "&id=" + (inp.dataset.movieId || ""));
+      const j = await r.json();
+      if (my !== seq) return;  // eskirgan javob
+      out.textContent = (j.ok ? "✓ " : "✕ ") + j.msg;
+      out.className = "code-status " + (j.ok ? "ok" : "bad");
+      inp.setCustomValidity(j.ok ? "" : j.msg);
+    } catch (_) { out.textContent = ""; inp.setCustomValidity(""); }
+  };
+  inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, ""); clearTimeout(timer); timer = setTimeout(check, 250); });
+  if (!inp.dataset.movieId) check();
+});

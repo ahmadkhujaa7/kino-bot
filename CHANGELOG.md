@@ -1,5 +1,11 @@
 # O'zgarishlar tarixi
 
+## 3.3.2 — Kino kodini admin o'zi tanlaydi
+- Bot 5 xonali bo'sh kodni taklif qiladi, lekin admin 1 xonalidan 9 xonagacha istalgan kodni yoza oladi
+- Kod yozilayotganda panel darhol ko'rsatadi: bo'sh yoki band (qaysi kino egallagani bilan)
+- Boshidagi nollar hisobga olinmaydi: «007» va «7» — bitta kod, foydalanuvchi qanday yozsa ham kino topiladi
+- «🎲 Yangi kod» tugmasi ko'p botli panelda ham ishlaydi
+
 ## 3.3.1 — Ko'p botlar bilan ishlash
 - «Botlar» sahifasida qo'shish formasi barcha bot turlarini ko'rsatadi (P2P to'ldirish ham)
 - Yangi bot qo'shishda shu turdagi boshqa botdan sozlamalarni ko'chirish: matnlar, narxlar, kartalar, Telegram adminlari

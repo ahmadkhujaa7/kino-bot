@@ -372,7 +372,7 @@ def home():
 
 # ---------------- Bosh sahifa ----------------
 
-KINO_ONLY = {"movies", "movie_add", "movie_edit", "movie_delete", "api_new_code", "premium", "tariff_save",
+KINO_ONLY = {"movies", "movie_add", "movie_edit", "movie_delete", "api_new_code", "api_check_code", "premium", "tariff_save",
              "tariff_action", "premium_grant", "premium_revoke", "payment_refund", "premium_texts"}
 
 
@@ -414,6 +414,19 @@ def dashboard():
 
 # ---------------- Kinolar ----------------
 
+@bp.route("/api/check-code")
+@login_required
+def api_check_code():
+    """Kino formasi: kod yozilayotganda band yoki bo'sh ekanini darhol ko'rsatish."""
+    code = db.normalize_code(request.args.get("code", ""))
+    if not code:
+        return jsonify(ok=False, msg=f"1 xonalidan {db.CODE_MAX_LEN} xonagacha raqam yozing")
+    busy = db.code_owner(code, request.args.get("id", type=int))
+    if busy:
+        return jsonify(ok=False, code=code, msg=f"Band: «{busy['title']}»")
+    return jsonify(ok=True, code=code, msg="Bo'sh, ishlatsa bo'ladi")
+
+
 @bp.route("/api/new-code")
 @login_required
 def api_new_code():
@@ -440,10 +453,13 @@ def movies():
 def read_movie_form(conn, movie_id=None):
     f = request.form
     data = {k: f.get(k, "").strip() for k in ("code", "title", "description", "post_link")}
-    if not re.fullmatch(r"\d{5}", data["code"]):
-        return data, "Kod 5 xonali raqam bo'lishi kerak"
-    if conn.execute("SELECT 1 FROM movies WHERE code=? AND id IS NOT ?", (data["code"], movie_id)).fetchone():
-        return data, f"{data['code']} kodi band. 🎲 tugmasi bilan yangisini oling"
+    code = db.normalize_code(data["code"])
+    if not code:
+        return data, f"Kod 1 xonalidan {db.CODE_MAX_LEN} xonagacha raqam bo'lishi kerak (0 bo'lmasin)"
+    data["code"] = code
+    busy = db.code_owner(code, movie_id, conn)
+    if busy:
+        return data, f"{code} kodi band: «{busy['title']}». Boshqa kod yozing yoki 🎲 tugmasini bosing"
     if not data["title"]:
         return data, "Kino nomini kiriting"
     if not data["post_link"]:

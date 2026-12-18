@@ -450,3 +450,6 @@ details > summary::-webkit-details-marker { display: none; }
 .acct { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .acct .btn-icon { width: 30px; height: 30px; }
 .chat-search { margin: 0 0 6px; padding: 8px 12px; font-size: 13.5px; }
+.code-status { min-height: 20px; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.code-status.ok { color: var(--ok); }
+.code-status.bad { color: var(--danger); }

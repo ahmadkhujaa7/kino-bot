@@ -5,7 +5,7 @@ Har bir botning bazasi, foydalanuvchilari, reklamalari va kanallari **alohida** 
 
 Hozircha ikki xil bot bor:
 
-- **🎬 Kino bot**: foydalanuvchi 5 xonali kodni yuboradi, bot kinoni jo'natadi. Premium obuna (Telegram Stars) bor.
+- **🎬 Kino bot**: foydalanuvchi kino kodini yuboradi, bot kinoni jo'natadi. Premium obuna (Telegram Stars) bor.
 - **⭐ Stars sotuvchi bot**: foydalanuvchi balansini to'ldiradi (karta + chek, Click, Payme) va Telegram Stars yoki Telegram Premium buyurtma qiladi. Buyurtmani admin bajaradi. Referal dasturi va promokodlar ham bor.
 - **💳 P2P to'ldirish boti**: mijoz biror xizmatdagi (masalan, sayt) balansini to'ldirmoqchi bo'ladi: summa kiritadi, bot karta rekvizitini beradi, mijoz «To'ladim» bosib chek skrinshotini yuboradi, admin tasdiqlaydi.
 
@@ -197,7 +197,7 @@ Panelda quyidagilar sozlanadi:
 1. Kinolar uchun kanal oching (maxfiy bo'lgani yaxshi) va **botni admin qiling**.
 2. Kinoni shu kanalga video qilib yuklang.
 3. Postni bosib turing → **«Havolani nusxalash»** (`https://t.me/c/123.../45`).
-4. Panel → **Kino qo'shish**. 5 xonali tasodifiy kod avtomatik beriladi (🎲 tugmasi bilan almashtirasiz). Linkni, nomni va tavsifni kiriting.
+4. Panel → **Kino qo'shish**. Bot 5 xonali bo'sh kodni o'zi taklif qiladi (🎲 tugmasi bilan almashtirasiz). Xohlasangiz, kodni o'zingiz yozing: 1 xonalidan 9 xonagacha. Yozayotganingizda panel kod band yoki bo'sh ekanini darhol ko'rsatadi. Keyin linkni, nomni va tavsifni kiriting.
 
 Panel bot kanalda admin ekanini va post mavjudligini tekshiradi. Bot foydalanuvchiga postni nusxa qilib yuboradi (`copyMessage`). Shuning uchun video hajmiga cheklov yo'q va «Forwarded from» yozuvi chiqmaydi.
 
